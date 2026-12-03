@@ -1,6 +1,6 @@
 'use strict';
 // ===================== WORLD: maps, pathing, actors, rendering =====================
-const VW = 480, VH = 270;
+let VW = 480, VH = 270, VS = 2;
 const G = { map: null, mons: [], npcs: [], drops: [], fx: [], texts: [], zones: [], traps: [], later: [], time: 0, clock: 100, occ: new Map(), cam: { x: 0, y: 0 }, mouse: { x: 0, y: 0, tx: 0, ty: 0 }, mapCache: {}, rain: [], shake: 0, flash: 0 };
 
 function hash2(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 1442695041) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -221,13 +221,23 @@ function monHasStatus(m, k) { return (m.st[k] || 0) > G.time; }
 // ---------- rendering ----------
 let cv, ctx, lightCv, lightCtx;
 function initRender(canvas) {
-  cv = canvas; cv.width = VW; cv.height = VH; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
-  lightCv = document.createElement('canvas'); lightCv.width = VW; lightCv.height = VH; lightCtx = lightCv.getContext('2d');
+  cv = canvas; ctx = cv.getContext('2d');
+  lightCv = document.createElement('canvas'); lightCtx = lightCv.getContext('2d');
+  resizeRender(); window.addEventListener('resize', resizeRender);
   initTiles(); initDecos();
   for (let i = 0; i < 90; i++) G.rain.push({ x: Math.random() * VW, y: Math.random() * VH, s: 120 + Math.random() * 80 });
 }
+function resizeRender() {
+  const dpr = window.devicePixelRatio || 1, W = Math.max(320, Math.floor(window.innerWidth * dpr)), H = Math.max(240, Math.floor(window.innerHeight * dpr));
+  VS = Math.max(1, Math.round(H / 300)); VW = Math.ceil(W / VS); VH = Math.ceil(H / VS);
+  cv.width = W; cv.height = H; cv.style.width = '100vw'; cv.style.height = '100vh';
+  lightCv.width = W; lightCv.height = H;
+}
+// text is drawn at full screen resolution (not scaled up) so it stays crisp
 function textOut(s, x, y, col = '#fff', align = 'center', size = 8) {
-  ctx.font = `bold ${size}px monospace`; ctx.textAlign = align; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(s, Math.round(x), Math.round(y)); ctx.fillStyle = col; ctx.fillText(s, Math.round(x), Math.round(y));
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `bold ${Math.round(size * VS * .95)}px "Courier New",monospace`; ctx.textAlign = align; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, VS); ctx.strokeStyle = 'rgba(0,0,0,.85)';
+  const X = Math.round(x * VS), Y = Math.round(y * VS); ctx.strokeText(s, X, Y); ctx.fillStyle = col; ctx.fillText(s, X, Y); ctx.restore();
 }
 function updateCamera() {
   const P = G.player, m = G.map; const [px, py] = actorPx(P);
@@ -253,6 +263,7 @@ function drawMonster(a, camx, camy) {
 }
 function render() {
   const m = G.map, P = G.player; if (!m || !P) return;
+  ctx.setTransform(VS, 0, 0, VS, 0, 0); ctx.imageSmoothingEnabled = false; ctx.filter = 'none';
   updateCamera();
   const shk = G.shake > 0 ? (Math.random() - .5) * G.shake : 0;
   const camx = Math.round(G.cam.x + shk), camy = Math.round(G.cam.y + (G.shake > 0 ? (Math.random() - .5) * G.shake : 0));
@@ -276,12 +287,12 @@ function render() {
     items.push({ y: (y + 1) * TS, f: () => ctx.drawImage(img, x * TS + 8 - (img.width >> 1) - camx, (y + 1) * TS - img.height - camy) });
   }
   for (const n of G.npcs) items.push({ y: n.y * TS + 16, f: () => { const spr = charSprite({ job: 'novice', dir: 0, frame: 0, ...n.look }); ctx.drawImage(spr, n.x * TS - camx, n.y * TS - 8 - camy); textOut(n.n, n.x * TS + 8 - camx, n.y * TS - 10 - camy, '#9ff', 'center', 7); if (n.kind === 'quest') { } } });
-  for (const d of G.drops) items.push({ y: d.y * TS + 12, f: () => { const bob = Math.sin(G.time / 250 + d.x) * 1.5; const ic = iconImg(d.it.id); ctx.drawImage(ic, 0, 0, 16, 16, d.x * TS + 2 - camx, d.y * TS + 2 - camy + bob, 12, 12); } });
+  for (const d of G.drops) items.push({ y: d.y * TS + 12, f: () => { const bob = Math.sin(G.time / 250 + d.x) * 1.5; const ic = iconImg(d.it.id); ctx.drawImage(ic, 0, 0, 16, 16, d.x * TS - camx, d.y * TS - camy + bob, 16, 16); } });
   for (const mo of G.mons) {
     if (mo.dead && G.time - mo.deadAt > 700) continue;
     items.push({ y: actorPx(mo)[1] + 16, f: () => { const [sx, sy, spr] = drawMonster(mo, camx, camy); if (!mo.dead && (G.player.target === mo || G.hover === mo)) { const bw = Math.max(16, spr.width); ctx.fillStyle = '#000'; ctx.fillRect(sx + spr.width / 2 - bw / 2 - 1, sy - 6, bw + 2, 5); ctx.fillStyle = '#d03030'; ctx.fillRect(sx + spr.width / 2 - bw / 2, sy - 5, bw * mo.hp / mo.maxHp, 3); textOut(mo.def.n + ' Lv' + mo.def.lv, sx + spr.width / 2, sy - 8, mo.def.mvp ? '#ff6' : '#fff', 'center', 7); } if (mo.casting) { const k = clamp((G.time - mo.casting.t0) / mo.casting.dur, 0, 1); ctx.fillStyle = '#000'; ctx.fillRect(sx + spr.width / 2 - 12, sy - 12, 24, 4); ctx.fillStyle = '#f80'; ctx.fillRect(sx + spr.width / 2 - 11, sy - 11, 22 * k, 2); } if (monHasStatus(mo, 'stun')) textOut('★ ★', sx + spr.width / 2, sy - 2, '#ff0', 'center', 8); } });
   }
-  if (G.pet) items.push({ y: G.pet.py + 14, f: () => { const sp = monSprite(G.pet.look); ctx.drawImage(sp, 0, 0, sp.width, sp.height, Math.round(G.pet.px - camx), Math.round(G.pet.py - camy + Math.sin(G.time / 160) * 1.2), sp.width * .6, sp.height * .6); } });
+  if (G.pet) items.push({ y: G.pet.py + 14, f: () => { const sp = monSprite(G.pet.look); ctx.drawImage(sp, 0, 0, sp.width, sp.height, Math.round(G.pet.px - camx), Math.round(G.pet.py - camy + Math.sin(G.time / 160) * 1.2) + 0, sp.width * .5, sp.height * .5); } });
   items.push({ y: actorPx(P)[1] + 16, f: () => drawPlayer(P, camx, camy) });
   items.sort((a, b) => a.y - b.y); for (const it of items) it.f();
   // fx
@@ -297,9 +308,9 @@ function render() {
     else if (Math.cos(ph * Math.PI * 2) > -0.9 && Math.cos(ph * Math.PI * 2) < -0.5) { }
   }
   if (m.dark) {
-    lightCtx.globalCompositeOperation = 'source-over'; lightCtx.fillStyle = `rgba(4,2,12,${m.dark})`; lightCtx.fillRect(0, 0, VW, VH);
+    lightCtx.setTransform(VS, 0, 0, VS, 0, 0); lightCtx.globalCompositeOperation = 'source-over'; lightCtx.fillStyle = `rgba(4,2,12,${m.dark})`; lightCtx.fillRect(0, 0, VW, VH);
     lightCtx.globalCompositeOperation = 'destination-out'; const [px, py] = actorPx(P); const lx = px + 8 - camx, ly = py + 8 - camy; const g = lightCtx.createRadialGradient(lx, ly, 20, lx, ly, 120); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); lightCtx.fillStyle = g; lightCtx.fillRect(0, 0, VW, VH);
-    ctx.drawImage(lightCv, 0, 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(lightCv, 0, 0); ctx.restore();
   }
   if (m.rain) { ctx.strokeStyle = 'rgba(170,190,255,.55)'; ctx.lineWidth = 1; ctx.beginPath(); for (const d of G.rain) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 2, d.y + 5); } ctx.stroke(); ctx.fillStyle = 'rgba(20,30,60,.18)'; ctx.fillRect(0, 0, VW, VH); }
   if (P.st && P.st.blind > G.time) { ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(0, 0, VW, VH); }
