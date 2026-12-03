@@ -229,7 +229,7 @@ function initRender(canvas) {
 }
 function resizeRender() {
   const dpr = window.devicePixelRatio || 1, W = Math.max(320, Math.floor(window.innerWidth * dpr)), H = Math.max(240, Math.floor(window.innerHeight * dpr));
-  VS = Math.max(1, Math.round(H / 300)); VW = Math.ceil(W / VS); VH = Math.ceil(H / VS);
+  VS = clamp(Math.max(1, Math.round(H / 300)) + (G.zoom | 0), 1, 8); VW = Math.ceil(W / VS); VH = Math.ceil(H / VS);
   cv.width = W; cv.height = H; cv.style.width = '100vw'; cv.style.height = '100vh';
   lightCv.width = W; lightCv.height = H;
 }
@@ -287,7 +287,7 @@ function render() {
     const img = d.t === 'tree' || d.t === 'pine' ? decoImgs[d.t][d.v | 0] : decoImgs[d.t]; if (!img) continue;
     items.push({ y: (y + 1) * TS, f: () => ctx.drawImage(img, x * TS + 8 - (img.width >> 1) - camx, (y + 1) * TS - img.height - camy) });
   }
-  for (const n of G.npcs) items.push({ y: n.y * TS + 16, f: () => { const spr = charSprite({ job: 'novice', dir: 0, frame: 0, ...n.look }); ctx.drawImage(spr, n.x * TS - camx, n.y * TS - 8 - camy); textOut(n.n, n.x * TS + 8 - camx, n.y * TS - 10 - camy, '#9ff', 'center', 7); if (n.kind === 'quest') { } } });
+  for (const n of G.npcs) items.push({ y: n.y * TS + 16, f: () => { const spr = charSprite({ job: 'novice', dir: 0, anim: 'idle', ...n.look }); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(n.x * TS + 8 - camx, n.y * TS + 15 - camy, 6.5, 2.6, 0, 0, 7); ctx.fill(); ctx.drawImage(spr, n.x * TS - 4 - camx, n.y * TS - 16 - camy + (Math.sin(G.time / 700 + n.x) > .93 ? -1 : 0)); textOut(n.n, n.x * TS + 8 - camx, n.y * TS - 18 - camy, '#9ff', 'center', 7); if (n.kind === 'quest') { } } });
   for (const d of G.drops) items.push({ y: d.y * TS + 12, f: () => { const bob = Math.sin(G.time / 250 + d.x) * 1.5; const ic = iconImg(d.it.id); ctx.drawImage(ic, 0, 0, 16, 16, d.x * TS - camx, d.y * TS - camy + bob, 16, 16); } });
   for (const mo of G.mons) {
     if (mo.dead && G.time - mo.deadAt > 700) continue;
@@ -323,27 +323,33 @@ function render() {
 }
 const iconImgCache = {};
 function iconImg(id) { if (!iconImgCache[id]) { const i = new Image(); i.src = iconURL(id); iconImgCache[id] = i; } return iconImgCache[id]; }
+function playerAnim(P) {
+  if (P.casting) return (((G.time / 220) | 0) & 1) ? 'cast1' : 'cast0';
+  if (P.atkAnim > G.time) { const t = 1 - (P.atkAnim - G.time) / 160; return t < .34 ? 'atk0' : t < .67 ? 'atk1' : 'atk2'; }
+  if (P.moving) { if (P._lx !== P.x || P._ly !== P.y) { P._lx = P.x; P._ly = P.y; P._par = (P._par || 0) ^ 1; } const pr = P.mt / P.moveDur; return 'walk' + ((P._par ? 2 : 0) + (pr < .5 ? 0 : 1)); }
+  P._lx = P.x; P._ly = P.y; return 'idle';
+}
 function drawPlayer(P, camx, camy) {
   const [px, py] = actorPx(P);
   const J = P.job; const wp = P.eq.weapon ? ITEMS[P.eq.weapon.id].wt : null;
-  const walkF = P.moving ? (P.mt / P.moveDur < .5 ? 1 : 3) : 0;
-  let hair = HAIRS[P.hair], head = null, col = null;
-  const hd = P.eq.head; if (hd) head = { hat: 'hat', ribbon: 'ribbon', cap: 'cap', biretta: 'biretta', helm: 'helm' }[hd.id] || null;
-  const ar = P.eq.armor; if (ar) col = ITEMS[ar.id].c;
+  let hair = HAIRS[P.hair], head = undefined, col = null;
+  const hd = P.eq.head; if (hd) head = { hat: 'hat', ribbon: 'ribbon', cap: 'cap', biretta: 'biretta', helm: 'helm' }[hd.id] || undefined;
+  const ar = P.eq.armor; if (ar && J === 'novice') col = ITEMS[ar.id].c;
   let lunge = 0; if (P.atkAnim > G.time) { lunge = Math.sin((1 - (P.atkAnim - G.time) / 160) * Math.PI) * 3; }
   const dirv = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir];
-  const spr = charSprite({ job: J, hair, skin: SKINS[P.skin], dir: P.dir, frame: walkF, wp, head, col: P.job === 'novice' && col ? col : (['novice'].includes(J) ? null : null), shield: !!P.eq.shield });
+  const spr = charSprite({ job: J, hair, skin: SKINS[P.skin], dir: P.dir, anim: playerAnim(P), wp, head, col, shield: !!P.eq.shield, trim: P.awkTrim });
   const stepBob = P.moving ? -Math.abs(Math.sin(P.mt / P.moveDur * Math.PI)) * 1.2 : 0;
-  const sx = q(px - camx + dirv[0] * lunge), sy = q(py - 8 - camy + dirv[1] * lunge + stepBob);
+  const sx = q(px - 4 - camx + dirv[0] * lunge), sy = q(py - 16 - camy + dirv[1] * lunge + stepBob);
   ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(px + 8 - camx, py + 15 - camy, 6.5, 2.6, 0, 0, 7); ctx.fill();
   const hidden = P.buffs.hiding || P.buffs.cloak; if (hidden) ctx.globalAlpha = .4;
-  if (P.buffs.peco) { const peco = monSprite('pecopeco'); ctx.drawImage(peco, sx - 2, sy + 10, 20, 16); }
+  if (P.buffs.peco) { const peco = monSprite('pecopeco'); ctx.drawImage(peco, sx + 2, sy + 18, 20, 16); }
   if (P.flashT > G.time) ctx.filter = 'brightness(2)';
   ctx.drawImage(spr, sx, sy - (P.buffs.peco ? 6 : 0));
   ctx.restore();
-  textOut(P.name, px + 8 - camx, py - 10 - camy - (P.buffs.peco ? 6 : 0), '#fff', 'center', 7);
+  textOut(P.name, px + 8 - camx, py - 18 - camy - (P.buffs.peco ? 6 : 0), '#fff', 'center', 7);
   if (P.casting) { const k = clamp((G.time - P.casting.t0) / P.casting.dur, 0, 1); ctx.fillStyle = '#000'; ctx.fillRect(px - 4 - camx, py + 17 - camy, 24, 4); ctx.fillStyle = '#4af'; ctx.fillRect(px - 3 - camx, py + 18 - camy, 22 * k, 2); }
-  if (P.sitting) textOut('zZ', px + 14 - camx, py - 2 - camy, '#9cf', 'center', 8);
+  if (P.sitting) textOut('zZ', px + 14 - camx, py - 6 - camy, '#9cf', 'center', 8);
 }
 function drawZone(z, camx, camy) {
   const x = z.cx * TS + 8 - camx, y = z.cy * TS + 8 - camy, r = z.r * TS; const k = (G.time - z.t0) / 1000;

@@ -115,7 +115,7 @@ function renderNpc() {
       acts.save = () => { P.save = { map: G.map.id, x: P.x, y: P.y }; npcMsg('Your return point has been saved.'); saveGame(); };
       acts.storage = () => { if (P.zeny < 40) return npcMsg('Not enough Zeny.'); P.zeny -= 40; c.tab = 'storage'; }; acts.tele = () => { c.tab = 'tele'; }; acts.rest = () => { saveGame(); npcMsg('Game saved.'); };
     } else if (c.tab === 'tele') {
-      h += '<p>Where would you like to go?</p>'; for (const id of Object.keys(MAPS)) { const cost = TELEPORT_COST[id]; h += btn('t:' + id, `${MAPS[id].n}${MAPS[id].lvl ? ' (Lv ' + MAPS[id].lvl + ')' : ''} — ${cost}z`, P.zeny < cost ? 'disabled' : ''); acts['t:' + id] = () => { P.zeny -= cost; closeAll(); const mp = getMap(id); const pt = mp.spawnPoint || (() => { const p = mp.portals[0]; const [ix, iy] = inward(p.side); return [p.x + ix * 3, p.y + iy * 3]; })(); warpTo(id, pt[0], pt[1]); }; }
+      h += '<p>Where would you like to go?</p>'; for (const id of Object.keys(MAPS)) { if (MAPS[id].hid || TELEPORT_COST[id] == null) continue; const cost = TELEPORT_COST[id]; h += btn('t:' + id, `${MAPS[id].n}${MAPS[id].lvl ? ' (Lv ' + MAPS[id].lvl + ')' : ''} — ${cost}z`, P.zeny < cost ? 'disabled' : ''); acts['t:' + id] = () => { P.zeny -= cost; closeAll(); const mp = getMap(id); const pt = mp.spawnPoint || (() => { const p = mp.portals[0]; const [ix, iy] = inward(p.side); return [p.x + ix * 3, p.y + iy * 3]; })(); warpTo(id, pt[0], pt[1]); }; }
       h += btn('back', '« Back'); acts.back = () => { c.tab = 'main'; };
     } else if (c.tab === 'storage') {
       h += `<div class="tabs"><button data-n="back">« Back</button></div><div class="two"><div><h4>Inventory</h4><div class="list">`; P.inv.forEach((it, i) => { h += `<div class="shoprow"><img src="${iconURL(it.id)}"><span>${esc(itemName(it))}${it.qty > 1 ? ' x' + it.qty : ''}</span><button data-n="d1:${i}">1</button>${it.qty > 1 ? `<button data-n="da:${i}">All</button>` : ''}</div>`; acts['d1:' + i] = () => stor(i, 1); acts['da:' + i] = () => stor(i, P.inv[i].qty); });
@@ -379,7 +379,7 @@ function initTitle() {
   $('newgame').onclick = () => { const nm = ($('pname').value || 'Hero').trim().slice(0, 12) || 'Hero'; const p = newPlayer(nm, selHair, selSkin); startGame(p, true); };
   const sv = loadGame(); if (sv) { $('cont').classList.remove('hide'); $('cont').textContent = `Continue — ${sv.name} (${JOBS[sv.job].n} Lv${sv.baseLv}/${sv.jobLv}) @ ${MAPS[sv.map || 'prontera'].n}`; $('cont').onclick = () => { startGame(sv, false); }; }
 }
-function drawPreview() { const c = $('preview'), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, c.width, c.height); const s = charSprite({ job: 'novice', hair: HAIRS[selHair], skin: SKINS[selSkin], dir: 0, frame: 0, wp: 'dagger' }); g.drawImage(s, 0, 0, 16, 24, 20, 8, 96, 144); }
+function drawPreview() { const c = $('preview'), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, c.width, c.height); const s = charSprite({ job: 'novice', hair: HAIRS[selHair], skin: SKINS[selSkin], dir: 0, anim: 'idle', wp: window.selWp || 'dagger', job: window.selJob || 'novice' }); g.drawImage(s, 0, 0, 24, 32, 12, 12, 112, 148); }
 window.addEventListener('load', () => { initRender($('screen')); bindInput(); initTitle(); window.G = G; });
 
 

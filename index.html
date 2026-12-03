@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rune-Midgarts Online — 2D Pixel Art</title>
+<title>Roka Online</title>
 <style>
 :root{--bg:#10101c;--panel:#1d2036ee;--edge:#6a7ab8;--txt:#e8ecff;--dim:#8a93b8;--hp:#d03a3a;--sp:#3a6ae0;--gold:#ffd060}
 *{box-sizing:border-box}
@@ -82,15 +82,15 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
 <body>
 <div id="title">
   <div class="tbox">
-    <h1>RUNE-MIDGARTS ONLINE</h1>
-    <p>A pixel-art top-down tribute to Ragnarok Online</p>
+    <h1>ROKA ONLINE</h1>
+    <p>Pixel-art top-down Web MMORPG · inspired by Ragnarok Online · 4 realms, 44 maps</p>
     <canvas id="preview" width="136" height="160"></canvas>
     <input id="pname" maxlength="12" value="Adventurer" spellcheck="false">
     <div>Hair <span id="hairpick"></span></div>
     <div>Skin <span id="skinpick"></span></div>
     <button id="newgame">New Adventure</button>
     <button id="cont" class="hide">Continue</button>
-    <div class="keys">Click: move / attack / talk · WASD: walk · 1-9: skills · Z/X: potions<br>C stats · I inventory · K skills · Q quests · R sit · Space target · H help</div>
+    <div class="keys">Click: move / attack / talk · WASD: walk · 1-9: skills · Z/X: potions<br>C stats · I inventory · K skills · Q quests · O ROKA menu · Y map · U tree · N runes · B market · T auto · wheel/+− zoom</div>
   </div>
 </div>
 <div id="game" class="hide">
@@ -116,6 +116,8 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
   <div id="helpwin" class="win hide"><div class="hd">Help <span class="x">✕</span></div><div class="bd">
     <h4>Controls</h4>
     <p>Left-click ground: walk · enemy: attack · NPC: talk · item: pick up<br>Right-click: cancel · WASD/arrows: walk · 1-9: hotbar · Right-click hotbar slot: clear<br>Ground skills (Thunderstorm, Sanctuary, Arrow Shower, traps): press the key, then click the target tile.<br>C stats · I inventory (double-click to use/equip) · K skills · Q quests · R sit · Space target nearest · F loot · L auto-loot · M sound · Z/X potions</p>
+    <h4>ROKA systems</h4>
+    <p>O ROKA menu · Y world map (4 realms / 44 maps) · U passive skill tree · N runes · B trade market · wheel or + / − zoom · T auto-farm · Enter chat. Awakening Master, Sage, Runesmith, Market Broker, Dungeon Gatekeeper, World Boss Board, Arena Master and Guild Registrar stand in Roka Capital. On phones: virtual stick + buttons appear automatically (pinch to zoom).</p>
     <h4>Systems</h4>
     <p>6 stats with RO cost curve · Base/Job levels · 6 first jobs → 12 second jobs · ~110 skills · refine · cards · pets · quests · MVPs · Kafra storage/teleport · day/night, rain · status effects (poison, stun, freeze, curse, blind, bleed, silence).</p>
   </div></div>
@@ -129,5 +131,7 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
 <script src="js/world.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/roka.js"></script>
+<script src="js/roka2.js"></script>
 </body>
 </html>
