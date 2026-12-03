@@ -61,6 +61,10 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
 .shoprow{display:flex;align-items:center;gap:6px;padding:2px 0;border-bottom:1px solid #2a3050}.shoprow span{flex:1}.shoprow img{width:24px;height:24px;image-rendering:pixelated}.shoprow b{color:var(--gold)}
 .list{max-height:300px;overflow:auto;border:1px solid #2a3050;padding:2px 4px;margin:4px 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .list{max-height:250px}
 .msg{background:#23305a;padding:5px;margin-bottom:6px;border-left:3px solid var(--gold)}.zline{margin:2px 0}
+#chat{position:absolute;left:0;right:0;bottom:-26px;width:100%;pointer-events:auto;background:#0a0c18f0;color:#fff;border:1px solid var(--gold);padding:4px 6px;font:inherit}
+.chk{display:block;margin:4px 0;cursor:pointer}.rng{margin:6px 0}.rng input{width:100%;display:block}
+.buff.auto{background:#c0701a;animation:bl 1s infinite}
+.gmrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}.gmrow input,.gmrow select{background:#0a0c18;color:#fff;border:1px solid #3a4470;padding:2px 4px;font:inherit;max-width:190px}.gmrow input[type=number]{width:96px}
 #tip{position:fixed;z-index:200;background:#0c0e1cf2;border:1px solid var(--edge);padding:5px 8px;pointer-events:none;max-width:230px;font-size:11px}
 #death{position:fixed;inset:0;background:#300000bb;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300;gap:12px}
 #death h1{font-size:40px;color:#f55;margin:0;text-shadow:3px 3px #000}
@@ -100,9 +104,9 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
     <div id="zeny"></div><div id="wt"></div><div id="buffs"></div>
   </div>
   <div id="mapbox" class="hud"><div id="mapname"></div><canvas id="minimap" width="140" height="110"></canvas></div>
-  <div id="menu" class="hud"><button id="btnstat">Stats</button><button id="btninv">Items</button><button id="btnskill">Skills</button><button id="btnquest">Quests</button><button id="btnhelp">Help</button><button id="btnsave">Save</button></div>
+  <div id="menu" class="hud"><button id="btnstat">Stats</button><button id="btninv">Items</button><button id="btnskill">Skills</button><button id="btnquest">Quests</button><button id="btnauto">Auto</button><button id="btnhelp">Help</button><button id="btnsave">Save</button></div>
   <div id="hotbar" class="hud"></div>
-  <div id="logbox" class="hud"><div id="log"></div></div>
+  <div id="logbox" class="hud"><div id="log"></div><input id="chat" class="hide" maxlength="80" placeholder="Say something or type /help" autocomplete="off" spellcheck="false"></div>
   <div id="statwin" class="win hide"><div class="hd">Character <span class="x">✕</span></div><div class="bd" id="statbody"></div></div>
   <div id="invwin" class="win hide"><div class="hd">Inventory <span class="x">✕</span></div><div class="bd" id="invbody"></div></div>
   <div id="skillwin" class="win hide"><div class="hd">Skills <span class="x">✕</span></div><div class="bd" id="skillbody"></div></div>
@@ -115,6 +119,8 @@ button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
     <h4>Systems</h4>
     <p>6 stats with RO cost curve · Base/Job levels · 6 first jobs → 12 second jobs · ~110 skills · refine · cards · pets · quests · MVPs · Kafra storage/teleport · day/night, rain · status effects (poison, stun, freeze, curse, blind, bleed, silence).</p>
   </div></div>
+  <div id="autowin" class="win hide" style="right:170px;top:200px;width:300px"><div class="hd">Auto Farm <span class="x">✕</span></div><div class="bd" id="autobody"></div></div>
+  <div id="gmwin" class="win hide" style="left:50%;top:50%;transform:translate(-50%,-50%);width:560px;border-color:#e0a030"><div class="hd" style="background:#7a5a18">GM Console <span class="x">✕</span></div><div class="bd" id="gmbody"></div></div>
   <div id="death" class="hide"><h1>YOU DIED</h1><button id="respawn" style="font-size:16px;padding:8px 20px">Return to save point</button></div>
   <div id="tip" class="hide"></div>
 </div>

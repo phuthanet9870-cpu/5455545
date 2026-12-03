@@ -94,6 +94,7 @@ function recalc() {
   const base = WP[wt].delay; let delay = base / (1 + (d.agi + d.dex / 4) / 150) * (1 - (m.haste || 0) / 100);
   d.delay = Math.max(240, Math.round(delay));
   let spd = (m.spdPct || 0) + (cursed ? -25 : 0) + ((p.st.slow || 0) > G.time ? -30 : 0); d.stepMs = clamp(Math.round(150 / (1 + spd / 100)), 70, 400);
+  if (G.gmSpeed) d.stepMs = Math.max(60, Math.round(d.stepMs / 2));
   d.weightMax = 2000 + d.str * 30 + (m.weight || 0);
   d.range = WP[wt].range + (bow ? (m.bowRange || 0) : 0);
   d.disc = m.disc || 0; d.over = m.over || 0;
@@ -224,7 +225,7 @@ function monHitRoll(m, mult = 1, o = {}) {
   return { dmg: Math.max(1, Math.floor(dmg)) };
 }
 function playerHurt(dmg, src) {
-  if (P.dead || dmg <= 0) return;
+  if (P.dead || dmg <= 0 || G.gmGod) return;
   if (P.buffs.kyrie) { const b = P.buffs.kyrie; if (b.abs == null) b.abs = Math.floor(P.d.maxHp * (b.mods.barrierPct || 10) / 100); const a = Math.min(b.abs, dmg); b.abs -= a; dmg -= a; floatText(...pcenter(), 'Absorb', '#ffe', { size: 7 }); if (b.abs <= 0) removeBuff('kyrie'); if (dmg <= 0) return; }
   P.hp -= dmg; P.flashT = G.time + 100; P.sitting = false;
   const [x, y] = pcenter(); floatText(x, y - 6, dmg, '#ff6a6a', { size: 9 });
@@ -281,7 +282,7 @@ function updateMon(m, dt) {
   if (monHasStatus(m, 'stun') || monHasStatus(m, 'freeze')) { actorUpdateMove(m, dt); return; }
   if (m.casting) { if (G.time >= m.casting.t0 + m.casting.dur) { const c = m.casting; m.casting = null; c.fn(); } return; }
   actorUpdateMove(m, dt); if (m.moving) return;
-  const dd = dist(m.x, m.y, P.x, P.y); const hidden = P.buffs.hiding || P.buffs.cloak; const vis = !P.dead && !hidden && !G.map.safe;
+  const dd = dist(m.x, m.y, P.x, P.y); const hidden = P.buffs.hiding || P.buffs.cloak; const vis = !P.dead && !hidden && !G.map.safe && !G.gmGhost;
   if (m.mode === 'idle') {
     if (d.aggr && vis && dd <= d.sight) { m.target = P; m.mode = 'chase'; m.lostT = 0; }
     else { m.wanderT -= dt; if (m.wanderT <= 0) { m.wanderT = 2500 + rf() * 4500; const dx = rnd(-1, 1), dy = rnd(-1, 1); const nx = m.x + dx, ny = m.y + dy; if ((dx || dy) && canStep(m, nx, ny) && dist(nx, ny, m.sx, m.sy) <= 6) actorStep(m, nx, ny, monStepMs(m) * 1.4); } }

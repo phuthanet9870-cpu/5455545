@@ -36,74 +36,144 @@ function post(c, o) {
   g.putImageData(new ImageData(out, w, h), 0, 0);
 }
 
-// ---------------- Characters ----------------
+// ---------------- Characters (sprite sheets) ----------------
+// Every appearance gets an atlas: 4 directions (down,left,right,up) x 10 frames
+// idle | walk0..3 | atk0..2 | cast0..1 ; each cell 24x32, feet on the bottom row.
 const HAIRS = ['#6a3a1a', '#e8c040', '#c83050', '#3a3a50', '#d8d8e0', '#4a9a5a', '#7a4ac0'];
 const SKINS = ['#f4cfa8', '#e0a878', '#a87a54'];
-const charCache = {};
-function weaponDraw(H, wt, hx, hy, dir) {
-  const bl = '#dfe6ee', br = '#7a4a22', gd = '#e8c040';
-  const s = dir === 1 ? -1 : 1;
+const CW = 24, CH = 32;
+const ANIMS = ['idle', 'walk0', 'walk1', 'walk2', 'walk3', 'atk0', 'atk1', 'atk2', 'cast0', 'cast1'];
+const ROBES = new Set(['mage', 'wizard', 'sage', 'acolyte', 'priest', 'alchemist', 'monk']);
+const ARMORED = new Set(['swordman', 'knight', 'crusader']);
+const CAPED = new Set(['knight', 'crusader', 'assassin', 'rogue', 'thief', 'hunter']);
+const PACKED = new Set(['merchant', 'blacksmith', 'alchemist']);
+const QUIVER = new Set(['archer', 'hunter']);
+const atlasCache = {};
+const tri = (H, x, y, w, h, c) => { H.r(x, y, w, h, c); if (w > 2) { H.r(x, y, 1, h, lite(c, .16)); H.r(x + w - 1, y, 1, h, dark(c, .2)); } };
+function weaponAt(H, wt, hx, hy, ang, a) {
+  const c = Math.cos(ang), sn = Math.sin(ang), P = l => [hx + c * l, hy + sn * l];
+  const steel = '#e4eaf2', steelD = '#9aa6b8', wood = '#7a4a22', gold = '#e8c040';
+  const line = (l0, l1, col) => { const p0 = P(l0), p1 = P(l1); H.l(p0[0], p0[1], p1[0], p1[1], col); };
+  const blade = (len, th) => { line(2, len, steel); if (th > 1) { const q = P(0), nx = -sn, ny = c; const p0 = P(2), p1 = P(len); H.l(p0[0] + nx, p0[1] + ny, p1[0] + nx, p1[1] + ny, steelD); } const g = P(2); H.px(g[0] + -sn, g[1] + c, gold); H.px(g[0] + sn, g[1] - c, gold); H.px(g[0], g[1], gold); line(-2, 1, wood); };
   switch (wt) {
-    case 'dagger': H.l(hx, hy, hx + s, hy - 5, bl); H.px(hx, hy + 1, br); break;
-    case 'sword': H.l(hx, hy, hx + s, hy - 8, bl); H.r(hx - 1, hy, 3, 1, gd); H.px(hx, hy + 1, br); break;
-    case 'sword2': H.l(hx, hy, hx + s, hy - 10, bl); H.l(hx + 1, hy, hx + 1 + s, hy - 10, '#b8c4d4'); H.r(hx - 1, hy, 4, 1, gd); break;
-    case 'spear': H.l(hx, hy + 4, hx, hy - 10, br); H.l(hx, hy - 10, hx, hy - 13, bl); H.px(hx - 1, hy - 10, bl); H.px(hx + 1, hy - 10, bl); break;
-    case 'mace': H.l(hx, hy + 2, hx, hy - 6, br); H.e(hx, hy - 7, 1, 1, '#b0b0b8'); break;
-    case 'rod': H.l(hx, hy + 3, hx, hy - 8, br); H.e(hx, hy - 9, 1, 1, '#60e0ff'); break;
-    case 'bow': H.l(hx, hy - 7, hx + 2 * s, hy - 3, br); H.l(hx + 2 * s, hy - 3, hx + 2 * s, hy + 1, br); H.l(hx + 2 * s, hy + 1, hx, hy + 5, br); H.l(hx, hy - 7, hx, hy + 5, '#e8e8e8'); break;
-    case 'axe': H.l(hx, hy + 2, hx, hy - 7, br); H.r(hx, hy - 8, 3, 3, '#a8b0bc'); break;
-    case 'katar': H.l(hx, hy, hx + s, hy - 5, bl); H.l(hx + 1, hy, hx + 1 + s, hy - 5, bl); break;
-    case 'knuckle': H.r(hx - 1, hy - 1, 3, 2, '#c8a060'); break;
-    case 'book': H.r(hx - 2, hy - 3, 4, 5, '#6a3a8a'); H.px(hx - 1, hy - 2, gd); break;
-    case 'instrument': H.e(hx, hy - 1, 2, 3, '#b87838'); H.l(hx, hy - 3, hx, hy - 8, br); break;
+    case 'dagger': blade(7, 1); break; case 'sword': blade(11, 2); break; case 'sword2': blade(15, 2); { const p = P(9); H.px(p[0] + 1, p[1], steelD); } break;
+    case 'spear': line(-4, 18, wood); { const t = P(19); H.px(t[0], t[1], steel); const t2 = P(17); H.px(t2[0] - sn, t2[1] + c, steel); H.px(t2[0] + sn, t2[1] - c, steel); } break;
+    case 'mace': line(-2, 9, wood); { const e = P(10); H.e(e[0], e[1], 2, 2, '#b8bcc8'); } break;
+    case 'rod': line(-3, 13, wood); { const e = P(14); H.e(e[0], e[1], 1, 1, a === 'cast' ? '#fff' : '#60e0ff'); if (a === 'cast') { H.px(e[0] + 2, e[1], '#9ff'); H.px(e[0] - 2, e[1], '#9ff'); H.px(e[0], e[1] - 2, '#9ff'); } } break;
+    case 'bow': { const t = [hx + 2, hy - 8], bt = [hx + 2, hy + 8]; H.l(t[0], t[1], hx + 4, hy - 3, wood); H.l(hx + 4, hy - 3, hx + 4, hy + 3, wood); H.l(hx + 4, hy + 3, bt[0], bt[1], wood); const pull = a === 'atk0' ? -3 : 0; H.l(t[0], t[1], hx + pull, hy, '#eee'); H.l(hx + pull, hy, bt[0], bt[1], '#eee'); if (a === 'atk0') H.l(hx - 3, hy, hx + 6, hy, '#ddd'); } break;
+    case 'axe': line(-2, 11, wood); { const e = P(10); H.r(e[0] - 1, e[1] - 2, 4, 4, '#aab2c0'); H.r(e[0] + 2, e[1] - 2, 1, 4, '#d8dce6'); } break;
+    case 'katar': line(1, 8, steel); { const nx = -sn, ny = c; const p0 = P(1), p1 = P(8); H.l(p0[0] + nx * 2, p0[1] + ny * 2, p1[0] + nx * 2, p1[1] + ny * 2, steelD); } break;
+    case 'knuckle': H.r(hx - 1, hy - 1, 3, 3, '#d8b070'); break;
+    case 'book': H.r(hx - 2, hy - 5, 5, 6, '#6a3a8a'); H.r(hx - 2, hy - 5, 1, 6, '#3a1a5a'); H.r(hx - 1, hy - 4, 3, 1, gold); break;
+    case 'instrument': H.e(hx + 1, hy - 1, 3, 3, '#b87838'); H.px(hx + 1, hy - 1, '#2a1a10'); line(1, 10, wood); break;
   }
 }
-function drawChar(H, o) {
-  const J = JOBS[o.job] || JOBS.novice;
-  const body = o.col || J.col, trim = o.col2 || J.col2, skin = o.skin || SKINS[0], hair = o.hair || HAIRS[0];
-  const dir = o.dir | 0, fr = o.frame | 0, side = dir === 1 || dir === 2;
-  const bob = fr === 1 || fr === 3 ? 1 : 0;
-  const by = 12 + bob * 0;
-  // legs
-  const lyL = fr === 1 ? 0 : 1, lyR = fr === 3 ? 0 : 1;
-  if (side) { H.r(6, 19 + lyL, 3, 3 - lyL, dark(body, .4)); H.r(8, 19 + lyR, 3, 3 - lyR, dark(body, .5)); H.r(6, 22, 3, 1, '#4a3020'); H.r(8, 22, 3, 1, '#4a3020'); }
-  else { H.r(5, 19 + lyL, 3, 3 - lyL, dark(body, .4)); H.r(8, 19 + lyR, 3, 3 - lyR, dark(body, .4)); H.r(5, 22, 3, 1, '#4a3020'); H.r(8, 22, 3, 1, '#4a3020'); }
-  // weapon behind (up)
-  const rhx = 13, lhx = 2;
-  if (dir === 3 && o.wp) weaponDraw(H, o.wp, lhx + 1, 17, dir);
-  // body
-  if (side) { H.r(5, by, 6, 8, body); H.r(5, by + 6, 6, 1, trim); }
-  else { H.r(4, by, 8, 8, body); H.r(4, by + 6, 8, 1, trim); H.px(7, by + 1, trim); H.px(8, by + 1, trim); }
-  // arms
-  if (side) { H.r(dir === 1 ? 4 : 10, by + 1, 2, 5, lite(body, .12)); H.px(dir === 1 ? 4 : 11, by + 6, skin); }
-  else { H.r(2, by + 1, 2, 5, lite(body, .12)); H.r(12, by + 1, 2, 5, lite(body, .12)); H.px(2, by + 6, skin); H.px(13, by + 6, skin); }
-  // shield
-  if (o.shield) { if (dir === 0 || dir === 1) H.r(dir === 1 ? 2 : 1, by + 3, 3, 5, '#a0a8b8'); else if (dir === 2) H.r(11, by + 3, 3, 5, '#a0a8b8'); }
-  // head
-  H.e(8, 7, 4, 4, skin);
-  // hair & face
-  if (dir === 0) { H.r(4, 3, 9, 3, hair); H.px(4, 6, hair); H.px(12, 6, hair); H.px(6, 7, '#222'); H.px(10, 7, '#222'); H.px(8, 9, '#c06060'); }
-  else if (dir === 3) { H.e(8, 6, 4, 4, hair); H.r(5, 9, 6, 1, hair); }
-  else if (dir === 1) { H.r(5, 3, 7, 3, hair); H.r(8, 5, 4, 5, hair); H.px(5, 7, '#222'); }
-  else { H.r(4, 3, 7, 3, hair); H.r(4, 5, 4, 5, hair); H.px(11, 7, '#222'); }
+function poseFor(anim, view) {
+  const side = view === 's';
+  const base = { bob: 0, lift: [0, 0], stride: [0, 0], arm: [0, 0], armX: 0 };
+  switch (anim) {
+    case 'walk0': return { ...base, lift: [0, 2], stride: [3, -3], arm: [1, -1], armX: -3 };
+    case 'walk1': case 'walk3': return { ...base, bob: -1, lift: [1, 1], stride: [1, -1], arm: [0, 0], armX: 0 };
+    case 'walk2': return { ...base, lift: [2, 0], stride: [-3, 3], arm: [-1, 1], armX: 3 };
+    case 'atk0': return { ...base, bob: 0, stride: [-1, 1], hR: side ? [11, 14] : [19, 14], wAng: side ? -2.5 : -2.1, atk: 0 };
+    case 'atk1': return { ...base, bob: 1, stride: [3, -2], hR: side ? [18, 20] : [17, 24], wAng: side ? .35 : 1.25, atk: 1 };
+    case 'atk2': return { ...base, stride: [1, -1], hR: side ? [16, 21] : [19, 22], wAng: side ? -.4 : .2, atk: 2 };
+    case 'cast0': return { ...base, cast: true, hR: side ? [17, 11] : [19, 11], hL: side ? [14, 12] : [5, 11], wAng: -1.57 };
+    case 'cast1': return { ...base, bob: -1, cast: true, hR: side ? [17, 9] : [19, 9], hL: side ? [14, 10] : [5, 9], wAng: -1.57 };
+    default: return base;
+  }
+}
+function figure(H, o, view, anim) {
+  const pose = poseFor(anim, view), bob = pose.bob, [lL, lR] = pose.lift, wt = o.wp, cloth = o.cloth, trim = o.trim, skin = o.skin, hair = o.hair, skinD = dark(skin, .16);
+  const pants = dark(cloth, .42), boot = '#5a3a22', robe = ROBES.has(o.job), sleeve = lite(cloth, .08), steel = '#aab2c2', armored = ARMORED.has(o.job);
+  const style = o.longHair;
+  const hands = (hxy, c) => { H.r(Math.round(hxy[0]) - 1, Math.round(hxy[1]) - 1, 2, 2, c || skin); };
+  if (view === 's') {
+    const idleR = [15, 22 + bob], hR = pose.hR || [idleR[0] + pose.armX * .5, idleR[1]], hL = pose.hL || [12 - pose.armX * .6, 22 + bob];
+    // far side
+    if (CAPED.has(o.job)) H.r(8, 15 + bob, 2, 12, dark(trim, .1));
+    if (QUIVER.has(o.job)) { H.r(7, 14 + bob, 3, 9, '#6a4a22'); H.px(8, 13 + bob, '#ddd'); H.px(9, 13 + bob, '#ddd'); }
+    if (PACKED.has(o.job)) tri(H, 7, 15 + bob, 3, 8, '#8a6a3a');
+    const leg = (off, lift, col) => { const fy = 31 - lift; for (const dx of [-1, 0, 1]) H.l(12 + dx, 22, 12 + off + dx, fy - 3, col); H.r(12 + off - 1, fy - 3, 4, 3, boot); H.px(12 + off + 2, fy - 3, lite(boot, .2)); };
+    leg(pose.stride[1], pose.lift[1], dark(pants, .25));
+    // far arm
+    H.l(12, 16 + bob, hL[0], hL[1], dark(sleeve, .25)); H.l(11, 16 + bob, hL[0] - 1, hL[1], dark(sleeve, .25)); hands(hL, skinD);
+    leg(pose.stride[0], pose.lift[0], pants);
+    tri(H, 9, 14 + bob, 6, 9, cloth);
+    if (robe) { for (let y = 22; y <= 27; y++) { const w = 6 + (y - 22); tri(H, 12 - (w >> 1) - 1, y + bob * 0, w + 1, 1, cloth); } H.r(7, 27, 11, 1, trim); }
+    else { H.r(9, 22 + bob, 6, 1, '#4a3020'); H.px(13, 22 + bob, '#e8c040'); H.r(9, 21 + bob, 6, 1, dark(cloth, .15)); }
+    if (armored) { tri(H, 9, 14 + bob, 6, 6, steel); H.r(11, 20 + bob, 3, 3, trim); H.e(12, 15 + bob, 2, 2, steel); }
+    if (o.job === 'acolyte' || o.job === 'priest') { H.r(11, 16 + bob, 2, 4, trim); H.r(10, 17 + bob, 4, 1, trim); }
+    // head
+    H.r(11, 13 + bob, 3, 2, skinD);
+    H.e(12, 9 + bob, 4, 5, skin); H.r(15, 8 + bob, 1, 4, skinD); H.px(16, 10 + bob, skin); H.px(16, 11 + bob, skinD);
+    H.r(14, 9 + bob, 1, 2, '#1c1830'); H.px(13, 8 + bob, dark(hair, .1)); H.px(14, 8 + bob, dark(hair, .1)); H.px(15, 12 + bob, '#b0605a'); H.px(11, 10 + bob, skinD);
+    H.r(8, 4 + bob, 8, 3, hair); H.r(8, 6 + bob, 4, style ? 10 : 6, hair); H.px(14, 6 + bob, hair); H.px(9, 4 + bob, lite(hair, .35));
+    // near arm + weapon
+    const sh = [12, 16 + bob]; H.l(sh[0], sh[1], hR[0], hR[1], sleeve); H.l(sh[0] - 1, sh[1], hR[0] - 1, hR[1], lite(sleeve, .1)); if (armored) H.e(11, 16 + bob, 2, 2, steel);
+    hands(hR);
+    if (o.shield && !wt) { }
+    if (wt) weaponAt(H, wt, Math.round(hR[0]), Math.round(hR[1]), pose.wAng ?? (wt === 'bow' ? 0 : -1.1), pose.cast ? 'cast' : 'atk' + (pose.atk ?? ''));
+    if (pose.atk === 1 && wt && wt !== 'bow') { H.g.save(); H.g.globalAlpha = .55; H.g.strokeStyle = '#fff'; H.g.lineWidth = 1.5; H.g.beginPath(); H.g.arc(hR[0] - 3, hR[1] - 6, 11, -1.1, .9); H.g.stroke(); H.g.restore(); }
+  } else {
+    const F = view === 'f', mx = x => F ? x : x; // same geometry; back view mirrors hands
+    const hR0 = pose.hR ? pose.hR : [19, 22 + bob + pose.arm[1]], hL0 = pose.hL ? pose.hL : [5, 22 + bob + pose.arm[0]];
+    const hR = F ? hR0 : [23 - hR0[0] + 0, hR0[1]], hL = F ? hL0 : [23 - hL0[0], hL0[1]];
+    // back items first when seen from behind
+    const leg = (x0, lift) => { const fy = 31 - lift; tri(H, x0, 22, 3, fy - 3 - 22 + 0, pants); H.r(x0, fy - 3, 3, 3, boot); H.r(x0, fy - 1, 3, 1, dark(boot, .3)); };
+    leg(9, lL); leg(13, lR);
+    if (robe) { for (let y = 21; y <= 27; y++) { const w = 9 + Math.floor((y - 21) * .6); tri(H, 12 - (w >> 1), y, w + (w % 2 ? 0 : 1), 1, cloth); } H.r(7, 27, 11, 1, trim); H.r(11, 22, 2, 5, dark(cloth, .2)); }
+    tri(H, 8, 14 + bob, 9, 9, cloth);
+    if (!robe) { H.r(8, 21 + bob, 9, 1, '#4a3020'); H.px(12, 21 + bob, '#e8c040'); }
+    if (armored) { tri(H, 8, 14 + bob, 9, 6, steel); if (F) { H.r(11, 14 + bob, 3, 6, lite(steel, .2)); H.r(10, 20 + bob, 5, 3, trim); } }
+    if (F) { if (o.job === 'acolyte' || o.job === 'priest') { H.r(12, 16 + bob, 1, 4, trim); H.r(11, 17 + bob, 3, 1, trim); } else H.r(11, 14 + bob, 3, 1, lite(cloth, .3)); }
+    else { if (CAPED.has(o.job)) tri(H, 7, 14 + bob, 11, 14, dark(trim, .15)); if (QUIVER.has(o.job)) { H.r(14, 12 + bob, 3, 10, '#6a4a22'); H.px(15, 11 + bob, '#ddd'); H.px(16, 11 + bob, '#ddd'); H.px(14, 11 + bob, '#ddd'); } if (PACKED.has(o.job)) tri(H, 8, 15 + bob, 9, 8, '#8a6a3a'); }
+    // arms
+    const arm = (sx, sy, h, col) => { H.l(sx, sy, h[0], h[1] - 1, col); H.l(sx + (sx < 12 ? -1 : 1), sy, h[0] + (sx < 12 ? -1 : 1), h[1] - 1, dark(col, .1)); };
+    arm(7, 16 + bob, F ? hL : hR, sleeve); arm(17, 16 + bob, F ? hR : hL, sleeve);
+    if (armored) { H.e(7, 15 + bob, 2, 2, steel); H.e(17, 15 + bob, 2, 2, steel); }
+    hands(F ? hL : hR); hands(F ? hR : hL);
+    if (o.shield) { const hh = F ? hL : hR; tri(H, hh[0] - 3, hh[1] - 5, 5, 8, '#a0a8b8'); H.px(hh[0] - 1, hh[1] - 2, '#e8c040'); }
+    // head
+    H.r(11, 13 + bob, 3, 2, skinD);
+    if (F) {
+      H.e(12, 9 + bob, 4, 5, skin); H.r(15, 8 + bob, 1, 4, skinD); H.px(7, 10 + bob, skinD); H.px(17, 10 + bob, skinD);
+      H.r(10, 10 + bob, 1, 2, '#1c1830'); H.r(14, 10 + bob, 1, 2, '#1c1830'); H.px(10, 9 + bob, '#fff'); H.px(14, 9 + bob, '#fff'); H.r(9, 8 + bob, 3, 1, dark(hair, .1)); H.r(13, 8 + bob, 3, 1, dark(hair, .1)); H.r(12, 13 + bob, 1, 1, '#b0605a'); H.px(13, 13 + bob, '#b0605a');
+      H.e(12, 5 + bob, 5, 3, hair); H.r(8, 6 + bob, 3, 2, hair); H.r(14, 6 + bob, 3, 2, hair); H.r(7, 6 + bob, 1, style ? 9 : 4, hair); H.r(17, 6 + bob, 1, style ? 9 : 4, hair); H.px(10, 4 + bob, lite(hair, .4)); H.px(11, 4 + bob, lite(hair, .4));
+    } else { H.e(12, 9 + bob, 5, 5, hair); H.r(7, 9 + bob, 11, style ? 8 : 3, hair); H.r(15, 7 + bob, 2, 6, dark(hair, .15)); H.px(10, 5 + bob, lite(hair, .4)); }
+    // weapon
+    if (wt) { const w0 = F ? hR : hL; let ang = pose.wAng ?? (wt === 'bow' ? 0 : -1.25); if (!F) ang = Math.PI - ang; weaponAt(H, wt, Math.round(w0[0]), Math.round(w0[1]), ang, pose.cast ? 'cast' : 'atk' + (pose.atk ?? '')); }
+    if (pose.atk === 1 && wt && wt !== 'bow') { H.g.save(); H.g.globalAlpha = .5; H.g.strokeStyle = '#fff'; H.g.lineWidth = 1.5; H.g.beginPath(); H.g.arc(F ? 14 : 10, 18, 9, F ? .2 : 2.2, F ? 2.6 : 4.8); H.g.stroke(); H.g.restore(); }
+  }
   // headgear
-  const hd = o.head || J.head;
-  if (hd === 'helm') { H.r(4, 2, 9, 3, '#b8c0d0'); H.px(4, 5, '#b8c0d0'); H.px(12, 5, '#b8c0d0'); }
-  else if (hd === 'plume') { H.r(4, 2, 9, 3, '#b8c0d0'); H.r(7, 0, 3, 3, '#d02020'); }
-  else if (hd === 'cap') H.r(4, 2, 9, 2, trim);
-  else if (hd === 'hood') { H.r(3, 2, 11, 3, body); H.r(3, 5, 2, 4, body); H.r(12, 5, 2, 4, body); }
-  else if (hd === 'wizhat') { H.r(2, 3, 13, 2, trim === '#e8c840' ? '#3a1a5a' : trim); H.r(5, 1, 7, 2, '#5a2a8a'); H.r(7, -1, 3, 2, '#5a2a8a'); H.px(8, 0, '#e8c840'); }
-  else if (hd === 'biretta') { H.r(5, 1, 7, 3, '#f0f0f0'); H.px(8, 0, '#d4a020'); }
-  else if (hd === 'ribbon') { H.px(5, 2, '#f060a0'); H.px(6, 2, '#f060a0'); H.px(10, 2, '#f060a0'); H.px(11, 2, '#f060a0'); H.px(8, 2, '#f060a0'); }
-  else if (hd === 'hat') H.r(3, 2, 11, 2, '#c0a060');
-  if (o.hat2) H.r(4, 2, 9, 2, o.hat2);
-  // weapon front
-  if (o.wp && dir !== 3) { if (dir === 0) weaponDraw(H, o.wp, rhx - 1, by + 6, dir); else if (dir === 1) weaponDraw(H, o.wp, 3, by + 6, dir); else weaponDraw(H, o.wp, 12, by + 6, dir); }
+  const hd = o.head, b = bob;
+  if (hd === 'helm') { H.r(7, 3 + b, 11, 4, '#b8c0d0'); H.r(7, 6 + b, 1, 4, '#98a0b0'); H.r(17, 6 + b, 1, 4, '#98a0b0'); if (view === 'f') H.r(12, 7 + b, 1, 3, '#98a0b0'); H.px(10, 3 + b, '#fff'); }
+  else if (hd === 'plume') { H.r(7, 3 + b, 11, 4, '#b8c0d0'); H.r(7, 6 + b, 1, 4, '#98a0b0'); H.r(17, 6 + b, 1, 4, '#98a0b0'); H.r(10, 1 + b, 5, 3, '#d02020'); H.px(12, 0 + b, '#f04040'); }
+  else if (hd === 'cap') { H.r(7, 3 + b, 11, 3, o.trim); if (view === 's') H.r(14, 5 + b, 4, 1, dark(o.trim, .2)); else H.r(8, 5 + b, 9, 1, dark(o.trim, .2)); }
+  else if (hd === 'hood') { H.e(12, 7 + b, 6, 6, o.cloth); H.r(6, 8 + b, 3, 6, o.cloth); H.r(16, 8 + b, 3, 6, o.cloth); if (view === 'f') { H.e(12, 10 + b, 4, 4, skin); H.r(10, 10 + b, 1, 2, '#1c1830'); H.r(14, 10 + b, 1, 2, '#1c1830'); } }
+  else if (hd === 'wizhat') { H.r(5, 4 + b, 15, 2, '#3a1a5a'); H.r(8, 2 + b, 9, 3, '#5a2a8a'); H.r(10, 1 + b, 5, 2, '#5a2a8a'); H.px(12, 0 + b, '#5a2a8a'); H.r(8, 4 + b, 9, 1, '#e8c840'); }
+  else if (hd === 'biretta') { H.r(8, 2 + b, 9, 4, '#f4f4f4'); H.r(8, 5 + b, 9, 1, '#d4a020'); H.px(12, 1 + b, '#d4a020'); }
+  else if (hd === 'ribbon') { H.r(8, 3 + b, 3, 2, '#f060a0'); H.r(14, 3 + b, 3, 2, '#f060a0'); H.r(11, 3 + b, 3, 3, '#d04080'); }
+  else if (hd === 'hat') { H.r(5, 4 + b, 15, 2, '#c0a060'); H.r(8, 2 + b, 9, 3, '#d0b070'); H.r(8, 4 + b, 9, 1, '#8a6a30'); }
 }
-function charSprite(o) {
-  const key = [o.job, o.hair, o.skin, o.dir, o.frame, o.wp, o.head, o.col, o.shield, o.hat2].join('|');
-  return charCache[key] || (charCache[key] = paint(16, 24, H => drawChar(H, o)));
+function atlasFor(o) {
+  const J = JOBS[o.job] || JOBS.novice;
+  const ap = { job: o.job || 'novice', hair: o.hair || HAIRS[0], skin: o.skin || SKINS[0], wp: o.wp || null, head: o.head === undefined ? J.head : o.head, cloth: o.cloth || o.col || J.col, trim: o.trim || o.col2 || J.col2, shield: !!o.shield, longHair: !!o.longHair };
+  if (ap.head === 'none') ap.head = null;
+  const key = JSON.stringify(ap);
+  if (atlasCache[key]) return atlasCache[key];
+  const atlas = document.createElement('canvas'); atlas.width = CW * ANIMS.length; atlas.height = CH * 4; const ag = atlas.getContext('2d');
+  const cells = [[], [], [], []];
+  const views = [['f', false], ['s', true], ['s', false], ['b', false]]; // dir 0 down,1 left,2 right,3 up
+  ANIMS.forEach((an, ai) => {
+    const right = paint(CW, CH, H => figure(H, ap, 's', an));
+    const left = document.createElement('canvas'); left.width = CW; left.height = CH; const lg = left.getContext('2d'); lg.translate(CW, 0); lg.scale(-1, 1); lg.drawImage(right, 0, 0);
+    const down = paint(CW, CH, H => figure(H, ap, 'f', an)), up = paint(CW, CH, H => figure(H, ap, 'b', an));
+    [down, left, right, up].forEach((c, d) => { cells[d][ai] = c; ag.drawImage(c, ai * CW, d * CH); });
+  });
+  return atlasCache[key] = { atlas, cells, ap };
 }
+function charSprite(o) { const at = atlasFor(o); const ai = Math.max(0, ANIMS.indexOf(o.anim || 'idle')); return at.cells[o.dir | 0][ai]; }
 
 // ---------------- Monsters ----------------
 const monCache = {};

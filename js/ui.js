@@ -41,13 +41,14 @@ function refreshUI() {
   // status & buffs
   let st = ''; for (const k in P.buffs) { const b = P.buffs[k]; const left = b.until > 1e11 ? '∞' : Math.ceil((b.until - G.time) / 1000) + 's'; st += `<span class="buff" title="${esc(b.n)}">${esc(b.n.slice(0, 10))} ${left}</span>`; }
   for (const k in P.st) if (P.st[k] > G.time) st += `<span class="debuff">${k}</span>`; if (P.spheres) st += `<span class="buff">● x${P.spheres}</span>`;
+  if (G.autoOn) st = '<span class="buff auto">AUTO FARM</span>' + st; if (G.gm) st += '<span class="debuff">GM</span>';
   $('buffs').innerHTML = st;
   // hotbar
   let hb = ''; for (let i = 0; i < 9; i++) { const h = P.hotbar[i]; let inner = '', cd = ''; if (h && h.k === 'skill') { const s = SK[h.id]; const lv = skillLv(h.id); const left = Math.max(0, (P.cds[h.id] || 0) - G.time); const nosp = P.sp < spCost(s, lv || 1); inner = `<div class="sk ${nosp ? 'nosp' : ''}">${esc(s.n.split(' ').filter(w => w.length > 2).slice(0, 2).map(w => w.slice(0, 5)).join('\n'))}</div><small>${spCost(s, lv || 1)}</small>`; if (left > 0) cd = `<i style="height:${clamp(left / Math.max(300, s.cd) * 100, 0, 100)}%"></i>`; }
     else if (h && h.k === 'item') { inner = `<img src="${iconURL(h.id)}"><small>${countItem(h.id)}</small>`; } hb += `<div class="slot" data-i="${i}" title="${h ? esc(h.k === 'skill' ? SK[h.id].n : ITEMS[h.id].n) : ''}"><b>${i + 1}</b>${inner}${cd}</div>`; }
   $('hotbar').innerHTML = hb;
   if (!dirty) return; dirty = false;
-  renderStatWin(); renderInvWin(); renderSkillWin(); renderQuestWin(); if (npcCur) renderNpc();
+  syncAutoWin(); renderStatWin(); renderInvWin(); renderSkillWin(); renderQuestWin(); if (npcCur) renderNpc();
 }
 function renderStatWin() {
   if ($('statwin').classList.contains('hide')) return; const d = P.d; let h = `<h3>${esc(P.name)} — ${JOBS[P.job].n}</h3><div class="grid2">`;
@@ -231,6 +232,7 @@ function hideDeath() { $('death').classList.add('hide'); }
 
 // ---------- input ----------
 const keys = {};
+function openChat() { const c = $('chat'); c.classList.remove('hide'); c.focus(); for (const k in keys) keys[k] = false; }
 function tileAt(e) { const r = cv.getBoundingClientRect(); const sx = (e.clientX - r.left) / r.width * VW, sy = (e.clientY - r.top) / r.height * VH; const cx = G.rcx ?? G.cam.x, cy = G.rcy ?? G.cam.y; return [Math.floor((sx + cx) / TS), Math.floor((sy + cy) / TS), sx, sy]; }
 function monAtPixel(sx, sy) {
   const wx = sx + (G.rcx ?? G.cam.x), wy = sy + (G.rcy ?? G.cam.y); let best = null, bd = 1e9;
@@ -249,7 +251,7 @@ function onMouseDown(e) {
   if (m) { P.target = m; P.path = []; G.hover = m; }
   else if (npc) { P.target = null; P.interact = npc; P.path = findPath(G.map, P.x, P.y, npc.x, npc.y, { range: 2 }) || []; }
   else if (dr) { P.target = null; P.interact = dr; P.path = findPath(G.map, P.x, P.y, dr.x, dr.y, { range: 0 }) || []; }
-  else { P.target = null; P.queued = null; let tx2 = tx, ty2 = ty; if (!G.map.inb(tx, ty)) return; const rg = G.map.walk(tx, ty) ? 0 : 1; const path = findPath(G.map, P.x, P.y, tx, ty, { range: rg, partial: true }); P.path = path || []; if (P.path.length === 0 && (P.x !== tx || P.y !== ty)) { } }
+  else { if (G.autoOn) G.autoPause = G.time + 2500; P.target = null; P.queued = null; let tx2 = tx, ty2 = ty; if (!G.map.inb(tx, ty)) return; const rg = G.map.walk(tx, ty) ? 0 : 1; const path = findPath(G.map, P.x, P.y, tx, ty, { range: rg, partial: true }); P.path = path || []; if (P.path.length === 0 && (P.x !== tx || P.y !== ty)) { } }
 }
 function bindInput() {
   cv.addEventListener('mousemove', onMouseMove); cv.addEventListener('mousedown', onMouseDown); cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -266,6 +268,9 @@ function bindInput() {
       case 'm': window.SOUND_ON = !window.SOUND_ON; log('Sound ' + (window.SOUND_ON ? 'on' : 'off')); break;
       case 'h': toggleWin('helpwin'); break; case 'l': P.autoLoot = !P.autoLoot; log('Auto-loot ' + (P.autoLoot ? 'on' : 'off')); break;
       case 'tab': e.preventDefault(); break;
+      case 'enter': e.preventDefault(); openChat(); break;
+      case 't': toggleAuto(); break;
+      case 'g': toggleWin('autowin'); break;
     }
   });
   window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -274,6 +279,9 @@ function bindInput() {
   document.querySelectorAll('.win .x').forEach(b => b.onclick = () => { b.closest('.win').classList.add('hide'); npcCur = null; });
   $('btnstat').onclick = () => toggleWin('statwin'); $('btninv').onclick = () => toggleWin('invwin'); $('btnskill').onclick = () => toggleWin('skillwin'); $('btnquest').onclick = () => toggleWin('questwin'); $('btnhelp').onclick = () => toggleWin('helpwin'); $('btnsave').onclick = () => saveGame();
   $('respawn').onclick = respawnPlayer;
+  $('btnauto').onclick = () => toggleWin('autowin');
+  const ch = $('chat'); ch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { const t = ch.value.trim(); ch.value = ''; ch.classList.add('hide'); ch.blur(); if (t) runChat(t); } else if (e.key === 'Escape') { ch.value = ''; ch.classList.add('hide'); ch.blur(); } });
+  ch.addEventListener('keyup', e => e.stopPropagation()); buildAutoWin(); buildGmWin();
   const tip = $('tip'); document.addEventListener('mousemove', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) { tip.innerHTML = t.dataset.tip; tip.classList.remove('hide'); tip.style.left = Math.min(window.innerWidth - 230, e.clientX + 14) + 'px'; tip.style.top = Math.min(window.innerHeight - tip.offsetHeight - 6, e.clientY + 12) + 'px'; } else tip.classList.add('hide'); });
   document.querySelectorAll('.win .hd').forEach(h => { let dx, dy, w = h.parentElement, drag = false; h.addEventListener('mousedown', e => { if (e.target.classList.contains('x')) return; drag = true; const r = w.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; w.style.zIndex = 20 + (toggleWin.z = (toggleWin.z || 0) + 1); }); window.addEventListener('mousemove', e => { if (drag) { w.style.left = (e.clientX - dx) + 'px'; w.style.top = (e.clientY - dy) + 'px'; w.style.right = 'auto'; } }); window.addEventListener('mouseup', () => drag = false); });
 }
@@ -301,6 +309,8 @@ function updatePlayer(dt) {
     if (Math.floor(G.time / 30000) !== Math.floor((G.time - 1000) / 30000)) saveGame(true);
     dirty = true;
   }
+  if (G.gmInfSp) P.sp = d.maxSp;
+  if (G.autoOn) autoMaintain();
   const stunned = inactive();
   // casting
   if (P.casting) {
@@ -311,6 +321,7 @@ function updatePlayer(dt) {
   if (actorUpdateMove(P, dt)) onStepDone();
   if (P.moving || stunned) return;
   autoLootNear();
+  if (G.autoOn) autoFarmTick(dt);
   if (P.sitting || P.buffs.hiding) { return; }
   // queued skill
   if (P.queued) { const q = P.queued; if (!q.tgt || q.tgt.dead) P.queued = null; else { const s = SK[q.id]; const rg = Math.floor(s.range + .01 + (s.t === 'ranged' && P.d.wt === 'bow' ? (P.d.mods.bowRange || 0) : 0)); if (dist(P.x, P.y, q.tgt.x, q.tgt.y) <= rg) { P.queued = null; useSkill(q.id, true); return; } if (!P.path.length || P.repathT <= 0) { P.path = findPath(G.map, P.x, P.y, q.tgt.x, q.tgt.y, { range: rg, partial: true }) || []; P.repathT = 300; } } }
@@ -325,7 +336,7 @@ function updatePlayer(dt) {
   if (P.repathT > 0) P.repathT -= dt;
   // keyboard
   let kx = 0, ky = 0; if (keys['a'] || keys['arrowleft']) kx = -1; else if (keys['d'] || keys['arrowright']) kx = 1; if (keys['w'] || keys['arrowup']) ky = -1; else if (keys['s'] || keys['arrowdown']) ky = 1;
-  if (kx || ky) { P.path = []; P.target = null; P.queued = null; P.interact = null; if (P.casting) return; if (!(kx && ky && (!canStep(P, P.x + kx, P.y + ky)))) { if (canStep(P, P.x + kx, P.y + ky)) actorStep(P, P.x + kx, P.y + ky, d.stepMs); else if (kx && ky) { if (canStep(P, P.x + kx, P.y)) actorStep(P, P.x + kx, P.y, d.stepMs); else if (canStep(P, P.x, P.y + ky)) actorStep(P, P.x, P.y + ky, d.stepMs); } } else { if (canStep(P, P.x + kx, P.y)) actorStep(P, P.x + kx, P.y, d.stepMs); else if (canStep(P, P.x, P.y + ky)) actorStep(P, P.x, P.y + ky, d.stepMs); } return; }
+  if (kx || ky) { if (G.autoOn) G.autoPause = G.time + 2500; P.path = []; P.target = null; P.queued = null; P.interact = null; if (P.casting) return; if (!(kx && ky && (!canStep(P, P.x + kx, P.y + ky)))) { if (canStep(P, P.x + kx, P.y + ky)) actorStep(P, P.x + kx, P.y + ky, d.stepMs); else if (kx && ky) { if (canStep(P, P.x + kx, P.y)) actorStep(P, P.x + kx, P.y, d.stepMs); else if (canStep(P, P.x, P.y + ky)) actorStep(P, P.x, P.y + ky, d.stepMs); } } else { if (canStep(P, P.x + kx, P.y)) actorStep(P, P.x + kx, P.y, d.stepMs); else if (canStep(P, P.x, P.y + ky)) actorStep(P, P.x, P.y + ky, d.stepMs); } return; }
   // path following
   if (P.path.length) { const [nx, ny] = P.path[0]; if (canStep(P, nx, ny)) { P.path.shift(); actorStep(P, nx, ny, d.stepMs); } else { if (!P.target) P.path = []; else P.path = []; } }
   else if (P.interact) {
@@ -354,7 +365,7 @@ function frame(ts) {
     G.hover = G.hover && !G.hover.dead ? G.hover : null; if (P.target && P.target.dead) P.target = null;
     if (!P.dead) { /* pet follow etc */ }
     render(); drawMini();
-    frame.ui = (frame.ui || 0) + dt; if (frame.ui > 100) { frame.ui = 0; refreshUI(); } else if (dirty) { refreshUI(); }
+    frame.ui = (frame.ui || 0) + dt; if (frame.ui > 100) { frame.ui = 0; dirty = true; refreshUI(); } else if (dirty) { refreshUI(); }
   }
   requestAnimationFrame(frame);
 }
@@ -370,3 +381,154 @@ function initTitle() {
 }
 function drawPreview() { const c = $('preview'), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, c.width, c.height); const s = charSprite({ job: 'novice', hair: HAIRS[selHair], skin: SKINS[selSkin], dir: 0, frame: 0, wp: 'dagger' }); g.drawImage(s, 0, 0, 16, 24, 20, 8, 96, 144); }
 window.addEventListener('load', () => { initRender($('screen')); bindInput(); initTitle(); window.G = G; });
+
+
+// ===================== CHAT & COMMANDS =====================
+function runChat(t) {
+  if (t[0] !== '/') { log(`${P.name}: ${t}`, 'sys'); const [x, y] = pcenter(); floatText(x, y - 22, t.slice(0, 30), '#fff', { size: 7, dur: 2200 }); return; }
+  const cmd = t.slice(1).trim().split(/\s+/)[0].toLowerCase();
+  if (cmd === 'gmstefan2551') { G.gm = true; toggleWin('gmwin', true); log('GM console unlocked.', 'lvl'); return; }
+  if (cmd === 'auto' || cmd === 'autofarm') { toggleAuto(); return; }
+  if (cmd === 'sit') { P.sitting = !P.sitting; return; }
+  if (cmd === 'save') { saveGame(); return; }
+  if (cmd === 'help') { log('Commands: /auto  /sit  /save  /help   (Enter = chat, T = auto farm, G = auto settings)', 'sys'); return; }
+  log('Unknown command. Try /help', 'warn');
+}
+
+// ===================== AUTO FARM =====================
+const AUTO_DEF = { skills: true, hpPct: 45, spPct: 25, skipBoss: true, radius: 14, spReserve: 0, stopNoPotion: true, loot: true };
+function acfg() { if (!P.autoCfg) P.autoCfg = Object.assign({}, AUTO_DEF); return P.autoCfg; }
+function totalExp() { let t = P.exp; for (let l = 1; l < P.baseLv; l++) t += baseNeed(l); return t; }
+function toggleAuto(force) {
+  const on = force != null ? force : !G.autoOn;
+  if (on) { if (G.map.safe) { log('Auto farm cannot be used in town. Go hunting first!', 'warn'); return; } if (P.dead) return; G.autoOn = true; G.autoHome = [P.x, P.y]; G.autoPause = 0; G.autoStat = { t: performance.now(), kills: P.kills, exp: totalExp(), zeny: P.zeny }; P.sitting = false; log(`Auto farm ON — hunting within ${acfg().radius} tiles of here. (T to stop)`, 'lvl'); }
+  else if (G.autoOn) { G.autoOn = false; P.target = null; P.path = []; log('Auto farm OFF.', 'sys'); }
+  uiDirty();
+}
+function stopAuto(why) { if (G.autoOn) { log('Auto farm stopped: ' + why, 'warn'); toggleAuto(false); } }
+function autoMaintain() {
+  const A = acfg(); if (P.dead) return;
+  if (G.map.safe) { toggleAuto(false); return; }
+  if (P.hp < P.d.maxHp * A.hpPct / 100 && (P.itemCd || 0) <= G.time) {
+    const ids = ['white_potion', 'yellow_potion', 'orange_potion', 'red_potion', 'red_herb', 'apple', 'carrot', 'yellow_herb']; const i = ids.map(id => P.inv.findIndex(x => x.id === id)).find(x => x >= 0);
+    if (i != null) useItem(i);
+    else if (P.hp < P.d.maxHp * .3) { const w = P.inv.findIndex(x => x.id === 'butterfly_wing'); if (w >= 0) { log('Out of potions — using Butterfly Wing!', 'warn'); toggleAuto(false); useItem(w); } else if (A.stopNoPotion) stopAuto('out of potions and HP is low'); }
+  }
+  if (P.sp < P.d.maxSp * A.spPct / 100 && countItem('blue_potion') > 0 && (P.itemCd || 0) <= G.time) { const i = P.inv.findIndex(x => x.id === 'blue_potion'); useItem(i); }
+  if (P.d.wt === 'bow' && arrowsLeft() < 1) stopAuto('out of arrows');
+  if (weightPct() >= 90) stopAuto('overweight (sell your loot!)');
+}
+function autoPickTarget(A) {
+  const home = G.autoHome || [P.x, P.y]; let best = null, bd = 1e9;
+  G.autoBad = G.autoBad || new Map();
+  for (const m of G.mons) {
+    if (m.dead) continue; if (A.skipBoss && (m.def.mvp || m.def.boss)) continue;
+    if ((G.autoBad.get(m) || 0) > G.time) continue;
+    const dh = dist(m.x, m.y, home[0], home[1]); if (dh > A.radius) continue;
+    let d = dist(m.x, m.y, P.x, P.y); if (m.target === P && m.mode === 'chase') d -= 6; if (d < bd) { bd = d; best = m; }
+  }
+  if (best) { const p = findPath(G.map, P.x, P.y, best.x, best.y, { range: 1, maxN: 1500 }); if (!p) { G.autoBad.set(best, G.time + 8000); return null; } }
+  return best;
+}
+function autoFarmTick(dt) {
+  const A = acfg(); if (G.time < (G.autoPause || 0)) { G.autoHome = [P.x, P.y]; return; }
+  if (P.dead) return;
+  P.sitting = false;
+  if (P.target && P.target.dead) P.target = null;
+  G.autoT = (G.autoT || 0) - dt;
+  if (!P.target || (P.target.def.mvp && A.skipBoss)) { if (G.autoT > 0) return; G.autoT = 250; const t = autoPickTarget(A); if (t) { P.target = t; P.path = []; G.autoIdle = 0; } else { G.autoIdle = (G.autoIdle || 0) + 250; const h = G.autoHome; if (h && dist(P.x, P.y, h[0], h[1]) > 3 && !P.path.length) P.path = findPath(G.map, P.x, P.y, h[0], h[1], { range: 1, partial: true }) || []; if (G.autoIdle > 60000) stopAuto('no monsters nearby for a minute'); } }
+  if (A.skills) autoSkills(A);
+  if (A.loot) { P.autoLoot = true; }
+}
+function autoSkills(A) {
+  if (P.casting || (P.gcd || 0) > G.time || silenced()) return; const t = P.target;
+  for (const h of P.hotbar) {
+    if (!h || h.k !== 'skill') continue; const s = SK[h.id], lv = skillLv(h.id); if (!lv || s.t === 'passive') continue;
+    if ((P.cds[h.id] || 0) > G.time || P.sp < spCost(s, lv)) continue;
+    if (s.hpCost && P.hp < P.d.maxHp * .5) continue; if (s.zenyCost && P.zeny < s.zenyCost(lv) * 3) continue;
+    if (s.t === 'buff') { if (!P.buffs[s.buff.id] && !(s.wpReq && !s.wpReq.includes(P.d.wt))) { useSkill(h.id); return; } continue; }
+    if (s.t === 'heal') { if (P.hp < P.d.maxHp * .6) { const save = P.target; P.target = null; useSkill(h.id); P.target = save; return; } continue; }
+    if (!t || t.dead || !['melee', 'ranged', 'magic', 'aoeSelf', 'aoeGround'].includes(s.t)) continue;
+    if (A.spReserve && P.sp - spCost(s, lv) < P.d.maxSp * A.spReserve / 100) continue;
+    const rg = Math.floor((s.t === 'aoeSelf' ? s.radius - .5 : s.range) + .01) + (s.t === 'ranged' && P.d.wt === 'bow' ? (P.d.mods.bowRange || 0) : 0);
+    if (dist(P.x, P.y, t.x, t.y) > rg) continue;
+    if (s.needBow && (P.d.wt !== 'bow' || arrowsLeft() < 2)) continue; if (s.wpReq && !s.wpReq.includes(P.d.wt)) continue; if (s.needSph && P.spheres < s.needSph) continue;
+    if (s.id === 'asura') continue;
+    if (s.t === 'aoeGround') { G.mouse.tx = t.x; G.mouse.ty = t.y; }
+    useSkill(h.id); return;
+  }
+}
+function buildAutoWin() {
+  const A = () => acfg(); const w = $('autobody');
+  w.innerHTML = `<button id="autotoggle" class="wide"></button>
+  <label class="chk"><input type="checkbox" id="a_skills"> Use hotbar skills (attacks, buffs, heal)</label>
+  <label class="chk"><input type="checkbox" id="a_boss"> Skip MVP / boss monsters</label>
+  <label class="chk"><input type="checkbox" id="a_stop"> Stop when out of potions</label>
+  <div class="rng">Hunt radius <b id="v_rad"></b><input type="range" id="a_rad" min="4" max="24"></div>
+  <div class="rng">Drink HP potion below <b id="v_hp"></b>%<input type="range" id="a_hp" min="10" max="90"></div>
+  <div class="rng">Drink Blue Potion below <b id="v_sp"></b>%<input type="range" id="a_sp" min="0" max="80"></div>
+  <div class="rng">Keep SP reserve <b id="v_res"></b>%<input type="range" id="a_res" min="0" max="60"></div>
+  <div id="autostat" class="dim"></div>
+  <p class="dim">Put attack skills on the hotbar (1-9). Auto farm hunts around the spot where you turned it on. Moving manually pauses it for 2.5s and re-centres it. Stops on death, overweight, no arrows or no potions.</p>`;
+  const bind = (id, key, vid, bool) => { const el = $(id); el.oninput = el.onchange = () => { A()[key] = bool ? el.checked : +el.value; if (vid) $(vid).textContent = el.value; }; };
+  bind('a_skills', 'skills', null, true); bind('a_boss', 'skipBoss', null, true); bind('a_stop', 'stopNoPotion', null, true); bind('a_rad', 'radius', 'v_rad'); bind('a_hp', 'hpPct', 'v_hp'); bind('a_sp', 'spPct', 'v_sp'); bind('a_res', 'spReserve', 'v_res');
+  $('autotoggle').onclick = () => toggleAuto();
+}
+function syncAutoWin() {
+  if ($('autowin').classList.contains('hide') || !P) return; const A = acfg();
+  const set = (id, v, vid) => { const el = $(id); if (document.activeElement !== el) { if (el.type === 'checkbox') el.checked = v; else el.value = v; } if (vid) $(vid).textContent = v; };
+  set('a_skills', A.skills); set('a_boss', A.skipBoss); set('a_stop', A.stopNoPotion); set('a_rad', A.radius, 'v_rad'); set('a_hp', A.hpPct, 'v_hp'); set('a_sp', A.spPct, 'v_sp'); set('a_res', A.spReserve, 'v_res');
+  $('autotoggle').textContent = G.autoOn ? '■ Stop auto farm (T)' : '▶ Start auto farm (T)'; $('autotoggle').classList.toggle('on', !!G.autoOn);
+  if (G.autoOn && G.autoStat) { const h = (performance.now() - G.autoStat.t) / 3600000; const ex = totalExp() - G.autoStat.exp; $('autostat').innerHTML = `Running ${Math.floor(h * 60)} min · Kills <b>${P.kills - G.autoStat.kills}</b> · EXP <b>${fmt(ex)}</b> (${fmt(ex / Math.max(h, 1 / 3600))}/h) · Zeny ${P.zeny - G.autoStat.zeny >= 0 ? '+' : ''}${fmt(P.zeny - G.autoStat.zeny)}`; } else $('autostat').textContent = '';
+}
+
+// ===================== GM CONSOLE =====================
+function buildGmWin() {
+  const mapOpts = Object.keys(MAPS).map(id => `<option value="${id}">${MAPS[id].n}</option>`).join('');
+  const jobOpts = Object.keys(JOBS).map(id => `<option value="${id}">${JOBS[id].n}</option>`).join('');
+  const monOpts = Object.keys(MON).map(id => `<option value="${id}">Lv${MON[id].lv} ${MON[id].n}</option>`).join('');
+  const groups = { equip: 'Equipment', use: 'Consumables', etc: 'Etc', card: 'Cards', ammo: 'Ammo' }; let itemOpts = '';
+  for (const g in groups) { itemOpts += `<optgroup label="${groups[g]}">` + Object.values(ITEMS).filter(i => i.type === g).map(i => `<option value="${i.id}">${esc(i.n)}</option>`).join('') + '</optgroup>'; }
+  $('gmbody').innerHTML = `
+  <h4>Character</h4>
+  <div class="gmrow"><label>Base Lv <input id="g_blv" type="number" min="1" max="99" value="50"></label><button data-g="blv">Set</button><label>Job Lv <input id="g_jlv" type="number" min="1" max="50" value="50"></label><button data-g="jlv">Set</button></div>
+  <div class="gmrow"><label>Job <select id="g_job">${jobOpts}</select></label><button data-g="job">Change</button><button data-g="allskills">Max all skills</button></div>
+  <div class="gmrow"><button data-g="stat">+100 Stat pts</button><button data-g="skill">+30 Skill pts</button><button data-g="maxstats">Set all stats 99</button><button data-g="resetstats">Reset stats</button></div>
+  <div class="gmrow"><label>Zeny <input id="g_zeny" type="number" value="1000000" step="100000"></label><button data-g="zeny">Add</button><button data-g="heal">Full heal</button><button data-g="clear">Cure status</button></div>
+  <h4>Items</h4>
+  <div class="gmrow"><select id="g_item">${itemOpts}</select><label>x <input id="g_qty" type="number" min="1" value="1" style="width:56px"></label><button data-g="item">Give</button></div>
+  <div class="gmrow"><label>Refine equipped to <input id="g_ref" type="number" min="0" max="10" value="10" style="width:50px"></label><button data-g="ref">Weapon</button><button data-g="refarmor">All armor</button><button data-g="kit">Starter ore + potions</button></div>
+  <h4>World</h4>
+  <div class="gmrow"><select id="g_map">${mapOpts}</select><button data-g="warp">Warp</button><label>Time <input id="g_time" type="range" min="0" max="1439" style="width:100px"></label></div>
+  <div class="gmrow"><select id="g_mon">${monOpts}</select><label>x <input id="g_mn" type="number" min="1" max="20" value="1" style="width:46px"></label><button data-g="spawn">Spawn</button><button data-g="killall">Kill all</button><button data-g="drops">Clear drops</button></div>
+  <h4>Toggles</h4>
+  <div class="gmrow"><label class="chk"><input type="checkbox" id="g_god"> God mode</label><label class="chk"><input type="checkbox" id="g_sp"> Infinite SP</label><label class="chk"><input type="checkbox" id="g_ghost"> Monsters ignore me</label><label class="chk"><input type="checkbox" id="g_speed"> 2× move speed</label></div>
+  <h4>Server rates</h4>
+  <div class="gmrow"><label>EXP ×<input id="g_rexp" type="number" min="0" step="1"></label><label>Job ×<input id="g_rjob" type="number" min="0" step="1"></label><label>Drop ×<input id="g_rdrop" type="number" min="0" step="1"></label><label>Card % <input id="g_rcard" type="number" min="0" step="0.1"></label><button data-g="rates">Apply</button></div>
+  <p class="dim">Single-player cheat console. Anything done here is local to this browser save.</p>`;
+  const gm = $('gmbody'); const v = id => $(id).value, n = id => Math.max(0, Math.floor(+$(id).value || 0));
+  const acts = {
+    blv() { const L = clamp(n('g_blv'), 1, 99); P.baseLv = L; P.exp = 0; let tot = 48; for (let l = 2; l <= L; l++) tot += Math.floor(l / 5) + 3; P.stats = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 }; P.statPts = tot; recalc(); maxHeal(); log(`GM: Base level ${L} (stats reset, ${tot} points).`, 'lvl'); },
+    jlv() { const mx = JOBS[P.job].max; const L = clamp(n('g_jlv'), 1, mx); if (L > P.jobLv) P.skillPts += L - P.jobLv; P.jobLv = L; P.jexp = 0; recalc(); log(`GM: Job level ${L}.`, 'lvl'); },
+    job() { const j = v('g_job'); P.job = j; for (const k of ['weapon', 'shield']) { const it = P.eq[k]; if (it && !canEquipSilent(it)) unequip(k); } recalc(); maxHeal(); log('GM: Job → ' + JOBS[j].n, 'lvl'); },
+    allskills() { for (const j of jobChain(P.job)) for (const s of Object.values(SK)) if (s.job === j) { P.skills[s.id] = s.max; if (s.t !== 'passive' && !P.hotbar.some(h => h && h.id === s.id)) { const sl = P.hotbar.findIndex(h => !h); if (sl >= 0) P.hotbar[sl] = { k: 'skill', id: s.id }; } } recalc(); log('GM: all skills maxed.', 'lvl'); },
+    stat() { P.statPts += 100; }, skill() { P.skillPts += 30; },
+    maxstats() { for (const k in P.stats) P.stats[k] = 99; P.statPts = 0; recalc(); maxHeal(); },
+    resetstats() { let tot = 48; for (let l = 2; l <= P.baseLv; l++) tot += Math.floor(l / 5) + 3; P.stats = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 }; P.statPts = tot; recalc(); },
+    zeny() { P.zeny += +v('g_zeny') || 0; }, heal() { maxHeal(); }, clear() { cleanse(['poison', 'blind', 'silence', 'curse', 'bleed', 'freeze', 'stun', 'slow']); },
+    item() { addItem(v('g_item'), Math.max(1, n('g_qty'))); log('GM: gave ' + ITEMS[v('g_item')].n, 'loot'); },
+    ref() { const it = P.eq.weapon; if (it) { it.ref = clamp(n('g_ref'), 0, 10); recalc(); } },
+    refarmor() { for (const k of ['armor', 'shield', 'head', 'garment', 'shoes']) if (P.eq[k]) P.eq[k].ref = clamp(n('g_ref'), 0, 10); recalc(); },
+    kit() { for (const id of ['phracon', 'emveretarcon', 'oridecon', 'elunium']) addItem(id, 20); addItem('white_potion', 100); addItem('blue_potion', 50); addItem('butterfly_wing', 10); addItem('fly_wing', 10); addItem('arrow', 1000); },
+    warp() { const id = v('g_map'); const mp = getMap(id); const pt = mp.spawnPoint || (() => { const p = mp.portals[0]; const [ix, iy] = inward(p.side); return [p.x + ix * 3, p.y + iy * 3]; })(); G.autoOn = false; warpTo(id, pt[0], pt[1]); },
+    spawn() { for (let i = 0; i < n('g_mn'); i++) { const c = freeCellNear(P.x, P.y, 3); if (c) { const m = spawnMon(v('g_mon'), c[0], c[1], { summoned: true }); m.mode = 'chase'; m.target = P; } } },
+    killall() { for (const m of G.mons.slice()) if (!m.dead) { m.hp = 1; hurtMon(m, 999999999, {}); } },
+    drops() { G.drops = []; },
+    rates() { RATE.exp = +v('g_rexp') || 0; RATE.job = +v('g_rjob') || 0; RATE.drop = +v('g_rdrop') || 0; RATE.card = (+v('g_rcard') || 0) / 100; log(`GM: rates EXP×${RATE.exp} Job×${RATE.job} Drop×${RATE.drop} Card ${(RATE.card * 100).toFixed(2)}%`, 'lvl'); },
+  };
+  gm.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { acts[b.dataset.g](); uiDirty(); });
+  $('g_god').onchange = e => G.gmGod = e.target.checked; $('g_sp').onchange = e => G.gmInfSp = e.target.checked; $('g_ghost').onchange = e => G.gmGhost = e.target.checked; $('g_speed').onchange = e => { G.gmSpeed = e.target.checked; recalc(); };
+  $('g_time').oninput = e => { G.clock = +e.target.value; };
+  $('g_rexp').value = RATE.exp; $('g_rjob').value = RATE.job; $('g_rdrop').value = RATE.drop; $('g_rcard').value = (RATE.card * 100).toFixed(1);
+}
+function canEquipSilent(it) { const d = ITEMS[it.id]; if (d.slot === 'weapon') return JOBS[P.job].wp.includes(d.wt); return true; }
