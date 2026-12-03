@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rune-Midgarts Online — 2D Pixel Art</title>
+<style>
+:root{--bg:#10101c;--panel:#1d2036ee;--edge:#6a7ab8;--txt:#e8ecff;--dim:#8a93b8;--hp:#d03a3a;--sp:#3a6ae0;--gold:#ffd060}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:12px/1.35 "Courier New",monospace;overflow:hidden;user-select:none}
+.hide{display:none!important}
+#game{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+#screen{image-rendering:pixelated;image-rendering:crisp-edges;width:min(100vw,calc(100vh*16/9));height:min(100vh,calc(100vw*9/16));max-width:100vw;background:#000;display:block}
+button{font:inherit;color:var(--txt);background:#2c3560;border:1px solid var(--edge);padding:2px 7px;cursor:pointer;border-radius:2px}
+button:hover:not(:disabled){background:#3d4a8a}
+button:disabled{opacity:.35;cursor:default}
+button.on{background:#4a5ab0}
+button.wide{display:block;width:100%;margin:3px 0;padding:5px;text-align:left}
+.hud{position:fixed;pointer-events:none}
+#status{left:8px;top:8px;width:230px;background:#10142099;border:1px solid var(--edge);padding:5px 7px;border-radius:3px}
+#status .nm{font-weight:bold;color:var(--gold)}
+.bar{position:relative;height:11px;background:#0a0a14;border:1px solid #000;margin:3px 0}
+.bar>div{height:100%;width:50%}.bar span{position:absolute;inset:0;text-align:center;font-size:10px;line-height:10px;text-shadow:0 0 2px #000,1px 1px #000}
+#hpbar>div{background:linear-gradient(#f06060,#a02020)}#spbar>div{background:linear-gradient(#6a9aff,#2040b0)}#expbar>div{background:linear-gradient(#ffe070,#c09010)}#jexpbar>div{background:linear-gradient(#70e0ff,#2090b0)}
+#expbar,#jexpbar{height:7px}#expbar span,#jexpbar span{font-size:8px;line-height:6px}
+#zeny{color:var(--gold)}#wt.warn{color:#ffb040}#wt.bad{color:#ff5050}
+#pts{display:inline-block;background:#c08020;color:#000;padding:0 5px;border-radius:2px;margin-left:6px;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.5}}
+#buffs{margin-top:3px;display:flex;flex-wrap:wrap;gap:2px;max-width:230px}
+.buff,.debuff{font-size:9px;padding:0 3px;border-radius:2px;background:#2a6a3a}.debuff{background:#8a2a2a}
+#mapbox{right:8px;top:8px;background:#10142099;border:1px solid var(--edge);padding:4px;border-radius:3px;text-align:center}
+#minimap{width:140px;height:110px;display:block;image-rendering:pixelated;background:#000}
+#mapname{font-size:11px;color:#bfe;margin-bottom:2px}
+#menu{right:8px;top:152px;pointer-events:auto;display:flex;gap:3px;flex-wrap:wrap;width:150px;justify-content:flex-end}
+#menu button{padding:1px 5px}
+#hotbar{left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:3px;pointer-events:auto}
+.slot{width:40px;height:40px;background:#161a2ccc;border:1px solid var(--edge);position:relative;border-radius:3px;cursor:pointer;overflow:hidden}
+.slot b{position:absolute;left:2px;top:0;font-size:9px;color:#9bd}.slot small{position:absolute;right:2px;bottom:0;font-size:9px;color:#fd8}
+.slot img{position:absolute;left:8px;top:8px;width:24px;height:24px;image-rendering:pixelated}
+.slot .sk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;line-height:10px;text-align:center;white-space:pre;font-weight:bold;color:#cdf;background:linear-gradient(#2a3a7a,#1a2050)}.slot .sk.nosp{color:#777;background:#222}
+.slot i{position:absolute;left:0;bottom:0;width:100%;background:#000a}
+#logbox{left:8px;bottom:8px;width:330px;height:130px;pointer-events:none}
+#log{height:100%;overflow:hidden;background:#0a0c1499;border:1px solid #3a4470;padding:3px 5px;font-size:11px;border-radius:3px;text-shadow:1px 1px #000}
+#log .sys{color:#cfd8ff}#log .loot{color:#7fe08a}#log .lvl{color:var(--gold)}#log .warn{color:#ff9a7a}
+.win{position:fixed;background:var(--panel);border:2px solid var(--edge);border-radius:4px;padding:0;z-index:20;box-shadow:0 4px 24px #000a;pointer-events:auto}
+.win .hd{background:#2c3a78;padding:3px 7px;cursor:move;display:flex;justify-content:space-between;font-weight:bold}
+.win .x{cursor:pointer;padding:0 5px}.win .x:hover{background:#a03030}
+.win .bd{padding:8px;max-height:72vh;overflow:auto}
+.win h3{margin:0 0 6px;color:var(--gold)}.win h4{margin:8px 0 3px;color:#9cf}
+#statwin{left:20px;top:150px;width:240px}#invwin{right:170px;top:60px;width:300px}#skillwin{left:280px;top:40px;width:330px}#questwin{left:300px;top:100px;width:340px}
+#npcwin{left:50%;top:50%;transform:translate(-50%,-50%);width:430px}#choicewin{left:50%;top:40%;transform:translate(-50%,-50%);width:320px}#helpwin{left:50%;top:50%;transform:translate(-50%,-50%);width:440px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:3px;align-items:center}.grid2s{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px}
+.bonus{color:#7fe08a;margin-left:4px}.dim{color:var(--dim)}
+.invgrid{display:grid;grid-template-columns:repeat(7,36px);gap:3px;margin:6px 0;min-height:72px}
+.cell{width:36px;height:36px;background:#12162a;border:1px solid #3a4470;position:relative;cursor:pointer}
+.cell.sel{border-color:var(--gold)}.cell img{width:28px;height:28px;margin:3px;image-rendering:pixelated}
+.cell small{position:absolute;right:1px;bottom:0;color:#fff;font-size:10px;text-shadow:1px 1px #000}.cell em{position:absolute;left:1px;top:0;color:#fd8;font-size:9px;font-style:normal;text-shadow:1px 1px #000}.cell u{position:absolute;right:2px;top:0;color:#f8f;text-decoration:none;font-size:9px}
+.eqgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-bottom:6px}.eqs{height:48px;background:#12162a;border:1px solid #3a4470;position:relative;text-align:center;cursor:pointer}.eqs span{position:absolute;left:2px;top:0;font-size:8px;color:var(--dim)}.eqs img{width:28px;height:28px;margin-top:14px;image-rendering:pixelated}.eqs em{position:absolute;right:2px;top:0;color:#fd8;font-size:9px;font-style:normal}
+.tabs{display:flex;gap:3px;margin-bottom:4px}.seld{border-top:1px solid #3a4470;padding-top:6px}.acts{display:flex;gap:4px;margin-top:5px}.cardtxt{color:#f9f}
+.skrow{display:flex;justify-content:space-between;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid #2a3050}.skrow .skn{flex:1}
+.shoprow{display:flex;align-items:center;gap:6px;padding:2px 0;border-bottom:1px solid #2a3050}.shoprow span{flex:1}.shoprow img{width:24px;height:24px;image-rendering:pixelated}.shoprow b{color:var(--gold)}
+.list{max-height:300px;overflow:auto;border:1px solid #2a3050;padding:2px 4px;margin:4px 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .list{max-height:250px}
+.msg{background:#23305a;padding:5px;margin-bottom:6px;border-left:3px solid var(--gold)}.zline{margin:2px 0}
+#tip{position:fixed;z-index:200;background:#0c0e1cf2;border:1px solid var(--edge);padding:5px 8px;pointer-events:none;max-width:230px;font-size:11px}
+#death{position:fixed;inset:0;background:#300000bb;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300;gap:12px}
+#death h1{font-size:40px;color:#f55;margin:0;text-shadow:3px 3px #000}
+#title{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#2a3a7a,#0a0c1c 70%);display:flex;align-items:center;justify-content:center;z-index:500}
+.tbox{width:420px;text-align:center;background:#12162acc;border:2px solid var(--edge);padding:22px;border-radius:6px}
+.tbox h1{margin:0 0 4px;font-size:26px;color:var(--gold);text-shadow:3px 3px #000;letter-spacing:1px}.tbox p{color:var(--dim);margin:0 0 14px}
+.tbox input{width:100%;padding:6px;background:#0a0c18;color:#fff;border:1px solid var(--edge);font:inherit;text-align:center;margin:6px 0}
+.sw{display:inline-block;width:22px;height:22px;border:2px solid #333;margin:2px;cursor:pointer;vertical-align:middle}.sw.on{border-color:#fff}
+#preview{background:#0a0c18;border:1px solid var(--edge);image-rendering:pixelated;margin:6px auto;display:block}
+.tbox button{width:100%;padding:8px;margin-top:6px;font-size:14px}
+.keys{font-size:11px;color:var(--dim);margin-top:10px;text-align:left;line-height:1.5}
+@media(max-width:900px){#logbox{width:220px;height:90px}#status{width:190px}}
+</style>
+</head>
+<body>
+<div id="title">
+  <div class="tbox">
+    <h1>RUNE-MIDGARTS ONLINE</h1>
+    <p>A pixel-art top-down tribute to Ragnarok Online</p>
+    <canvas id="preview" width="136" height="160"></canvas>
+    <input id="pname" maxlength="12" value="Adventurer" spellcheck="false">
+    <div>Hair <span id="hairpick"></span></div>
+    <div>Skin <span id="skinpick"></span></div>
+    <button id="newgame">New Adventure</button>
+    <button id="cont" class="hide">Continue</button>
+    <div class="keys">Click: move / attack / talk · WASD: walk · 1-9: skills · Z/X: potions<br>C stats · I inventory · K skills · Q quests · R sit · Space target · H help</div>
+  </div>
+</div>
+<div id="game" class="hide">
+  <canvas id="screen"></canvas>
+  <div id="status" class="hud">
+    <div class="nm" id="hudname"></div><div id="hudlv"></div><span id="pts" class="hide"></span>
+    <div class="bar" id="hpbar"><div></div><span id="hptxt"></span></div>
+    <div class="bar" id="spbar"><div></div><span id="sptxt"></span></div>
+    <div class="bar" id="expbar"><div></div><span id="exptxt"></span></div>
+    <div class="bar" id="jexpbar"><div></div><span id="jexptxt"></span></div>
+    <div id="zeny"></div><div id="wt"></div><div id="buffs"></div>
+  </div>
+  <div id="mapbox" class="hud"><div id="mapname"></div><canvas id="minimap" width="140" height="110"></canvas></div>
+  <div id="menu" class="hud"><button id="btnstat">Stats</button><button id="btninv">Items</button><button id="btnskill">Skills</button><button id="btnquest">Quests</button><button id="btnhelp">Help</button><button id="btnsave">Save</button></div>
+  <div id="hotbar" class="hud"></div>
+  <div id="logbox" class="hud"><div id="log"></div></div>
+  <div id="statwin" class="win hide"><div class="hd">Character <span class="x">✕</span></div><div class="bd" id="statbody"></div></div>
+  <div id="invwin" class="win hide"><div class="hd">Inventory <span class="x">✕</span></div><div class="bd" id="invbody"></div></div>
+  <div id="skillwin" class="win hide"><div class="hd">Skills <span class="x">✕</span></div><div class="bd" id="skillbody"></div></div>
+  <div id="questwin" class="win hide"><div class="hd">Quests <span class="x">✕</span></div><div class="bd" id="questbody"></div></div>
+  <div id="npcwin" class="win hide"><div class="hd">Dialog <span class="x">✕</span></div><div class="bd" id="npcbody"></div></div>
+  <div id="choicewin" class="win hide"><div class="hd">Choose</div><div class="bd" id="choicebody"></div></div>
+  <div id="helpwin" class="win hide"><div class="hd">Help <span class="x">✕</span></div><div class="bd">
+    <h4>Controls</h4>
+    <p>Left-click ground: walk · enemy: attack · NPC: talk · item: pick up<br>Right-click: cancel · WASD/arrows: walk · 1-9: hotbar · Right-click hotbar slot: clear<br>Ground skills (Thunderstorm, Sanctuary, Arrow Shower, traps): press the key, then click the target tile.<br>C stats · I inventory (double-click to use/equip) · K skills · Q quests · R sit · Space target nearest · F loot · L auto-loot · M sound · Z/X potions</p>
+    <h4>Systems</h4>
+    <p>6 stats with RO cost curve · Base/Job levels · 6 first jobs → 12 second jobs · ~110 skills · refine · cards · pets · quests · MVPs · Kafra storage/teleport · day/night, rain · status effects (poison, stun, freeze, curse, blind, bleed, silence).</p>
+  </div></div>
+  <div id="death" class="hide"><h1>YOU DIED</h1><button id="respawn" style="font-size:16px;padding:8px 20px">Return to save point</button></div>
+  <div id="tip" class="hide"></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/world.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
