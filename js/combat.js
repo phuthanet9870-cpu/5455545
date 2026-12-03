@@ -570,7 +570,7 @@ function updatePet(dt) {
   const pt = P.pet; pt.t = (pt.t || 0) + dt; if (pt.t > 30000) { pt.t = 0; pt.hunger = Math.max(0, pt.hunger - 2); if (pt.hunger === 0) pt.intim = Math.max(0, pt.intim - 15); if (pt.hunger > 75) pt.intim = Math.min(1000, pt.intim + 1); if (pt.intim <= 0) { log(`${PETS[pt.type].n} ran away because it was starving...`, 'warn'); P.pet = null; G.pet = null; recalc(); return; } }
   const [x, y] = actorPx(P); const tx = x + (P.dir === 1 ? 14 : P.dir === 2 ? -14 : 0) - 2, ty = y + (P.dir === 3 ? 12 : P.dir === 0 ? -8 : 6);
   const dx = tx - G.pet.px, dy = ty - G.pet.py, d = Math.hypot(dx, dy);
-  if (d > 140) { G.pet.px = tx; G.pet.py = ty; } else if (d > 6) { const sp = Math.min(d, dt * .09); G.pet.px += dx / d * sp; G.pet.py += dy / d * sp; }
+  if (d > 140) { G.pet.px = tx; G.pet.py = ty; } else if (d > 1) { const k = 1 - Math.exp(-dt / 130); G.pet.px += dx * k; G.pet.py += dy * k; }
 }
 
 // ---------- audio ----------

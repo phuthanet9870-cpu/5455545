@@ -231,9 +231,9 @@ function hideDeath() { $('death').classList.add('hide'); }
 
 // ---------- input ----------
 const keys = {};
-function tileAt(e) { const r = cv.getBoundingClientRect(); const sx = (e.clientX - r.left) / r.width * VW, sy = (e.clientY - r.top) / r.height * VH; return [Math.floor((sx + Math.round(G.cam.x)) / TS), Math.floor((sy + Math.round(G.cam.y)) / TS), sx, sy]; }
+function tileAt(e) { const r = cv.getBoundingClientRect(); const sx = (e.clientX - r.left) / r.width * VW, sy = (e.clientY - r.top) / r.height * VH; const cx = G.rcx ?? G.cam.x, cy = G.rcy ?? G.cam.y; return [Math.floor((sx + cx) / TS), Math.floor((sy + cy) / TS), sx, sy]; }
 function monAtPixel(sx, sy) {
-  const wx = sx + Math.round(G.cam.x), wy = sy + Math.round(G.cam.y); let best = null, bd = 1e9;
+  const wx = sx + (G.rcx ?? G.cam.x), wy = sy + (G.rcy ?? G.cam.y); let best = null, bd = 1e9;
   for (const m of G.mons) { if (m.dead) continue; const spr = monSprite(m.def.look), [px, py] = actorPx(m); const x0 = px + 8 - spr.width / 2, y0 = py + 16 - spr.height; if (wx >= x0 - 2 && wx <= x0 + spr.width + 2 && wy >= y0 - 2 && wy <= y0 + spr.height + 2) { const dd = Math.abs(wy - (y0 + spr.height / 2)); if (dd < bd) { bd = dd; best = m; } } }
   return best;
 }
@@ -341,7 +341,7 @@ function onStepDone() {
 }
 function autoLootNear() { if (P.autoLoot) for (const d of G.drops.slice()) if (dist(d.x, d.y, P.x, P.y) <= 1 && !(d.noPick > G.time)) pickupDrop(d); }
 function frame(ts) {
-  const now = performance.now(); let dt = now - (frame.last || now); frame.last = now; dt = Math.min(dt, 60); G.time += dt;
+  const now = performance.now(); let dt = now - (frame.last || now); frame.last = now; dt = Math.min(dt, 60); G.time += dt; G.dt = dt;
   if (P && G.map) {
     G.clock += dt / 1000 * 3; updatePlayer(dt); updateMons(dt); updateTraps(); updatePet(dt);
     for (let i = G.later.length - 1; i >= 0; i--) { /* process in order below */ }

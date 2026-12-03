@@ -176,7 +176,7 @@ function canStep(a, nx, ny) {
 }
 function actorStep(a, nx, ny, stepMs) {
   const m = G.map, dx = nx - a.x, dy = ny - a.y;
-  a.mx = nx; a.my = ny; a.mt = 0; a.moving = true; a.moveDur = stepMs * (dx && dy ? 1.35 : 1);
+  a.mx = nx; a.my = ny; a.mt = Math.min(a.carry || 0, 40); a.carry = 0; a.moving = true; a.moveDur = stepMs * (dx && dy ? 1.35 : 1);
   if (Math.abs(dx) >= Math.abs(dy) && dx) a.dir = dx < 0 ? 1 : 2; else if (dy) a.dir = dy < 0 ? 3 : 0;
   G.occ.set(ny * m.w + nx, a);
 }
@@ -185,7 +185,7 @@ function actorUpdateMove(a, dt) {
   a.mt += dt;
   if (a.mt >= a.moveDur) {
     const w = G.map.w; if (G.occ.get(a.y * w + a.x) === a) G.occ.delete(a.y * w + a.x);
-    a.x = a.mx; a.y = a.my; a.moving = false; return true;
+    a.carry = a.mt - a.moveDur; a.x = a.mx; a.y = a.my; a.moving = false; return true;
   }
   return false;
 }
@@ -243,14 +243,15 @@ function updateCamera() {
   const P = G.player, m = G.map; const [px, py] = actorPx(P);
   let cx = px + 8 - VW / 2, cy = py + 8 - VH / 2;
   cx = m.w * TS <= VW ? (m.w * TS - VW) / 2 : clamp(cx, 0, m.w * TS - VW); cy = m.h * TS <= VH ? (m.h * TS - VH) / 2 : clamp(cy, 0, m.h * TS - VH);
-  G.cam.x += (cx - G.cam.x) * .25; G.cam.y += (cy - G.cam.y) * .25;
-  if (Math.abs(cx - G.cam.x) < .4) G.cam.x = cx; if (Math.abs(cy - G.cam.y) < .4) G.cam.y = cy;
+  const k = 1 - Math.exp(-(G.dt || 16) / 90); G.cam.x += (cx - G.cam.x) * k; G.cam.y += (cy - G.cam.y) * k;
+  if (Math.abs(cx - G.cam.x) < .05) G.cam.x = cx; if (Math.abs(cy - G.cam.y) < .05) G.cam.y = cy;
 }
+const q = v => Math.round(v * VS) / VS; // snap to a screen pixel (smooth but still crisp)
 function w2s(x, y) { return [x - Math.round(G.cam.x), y - Math.round(G.cam.y)]; }
 function drawMonster(a, camx, camy) {
   const spr = monSprite(a.def.look); const [px, py] = actorPx(a);
   const bob = a.moving ? Math.abs(Math.sin(G.time / 90 + a.bob)) * 2 : Math.sin(G.time / 400 + a.bob) * .8;
-  let sx = Math.round(px + 8 - spr.width / 2 - camx), sy = Math.round(py + 16 - spr.height - camy - bob);
+  let sx = q(px + 8 - spr.width / 2 - camx), sy = q(py + 16 - spr.height - camy - bob);
   if (a.dead) { ctx.globalAlpha = Math.max(0, 1 - (G.time - a.deadAt) / 600); }
   const flip = a.dir === 1; const shake = a.hitT > G.time ? (Math.random() - .5) * 2 : 0;
   ctx.save();
@@ -266,7 +267,7 @@ function render() {
   ctx.setTransform(VS, 0, 0, VS, 0, 0); ctx.imageSmoothingEnabled = false; ctx.filter = 'none';
   updateCamera();
   const shk = G.shake > 0 ? (Math.random() - .5) * G.shake : 0;
-  const camx = Math.round(G.cam.x + shk), camy = Math.round(G.cam.y + (G.shake > 0 ? (Math.random() - .5) * G.shake : 0));
+  const camx = q(G.cam.x + shk), camy = q(G.cam.y + (G.shake > 0 ? (Math.random() - .5) * G.shake : 0)); G.rcx = camx; G.rcy = camy;
   ctx.fillStyle = '#10101c'; ctx.fillRect(0, 0, VW, VH);
   const x0 = Math.max(0, (camx / TS) | 0), y0 = Math.max(0, (camy / TS) | 0), x1 = Math.min(m.w - 1, ((camx + VW) / TS) | 0), y1 = Math.min(m.h - 1, ((camy + VH) / TS) | 0);
   const wf = ((G.time / 500) | 0) % 2;
@@ -292,7 +293,7 @@ function render() {
     if (mo.dead && G.time - mo.deadAt > 700) continue;
     items.push({ y: actorPx(mo)[1] + 16, f: () => { const [sx, sy, spr] = drawMonster(mo, camx, camy); if (!mo.dead && (G.player.target === mo || G.hover === mo)) { const bw = Math.max(16, spr.width); ctx.fillStyle = '#000'; ctx.fillRect(sx + spr.width / 2 - bw / 2 - 1, sy - 6, bw + 2, 5); ctx.fillStyle = '#d03030'; ctx.fillRect(sx + spr.width / 2 - bw / 2, sy - 5, bw * mo.hp / mo.maxHp, 3); textOut(mo.def.n + ' Lv' + mo.def.lv, sx + spr.width / 2, sy - 8, mo.def.mvp ? '#ff6' : '#fff', 'center', 7); } if (mo.casting) { const k = clamp((G.time - mo.casting.t0) / mo.casting.dur, 0, 1); ctx.fillStyle = '#000'; ctx.fillRect(sx + spr.width / 2 - 12, sy - 12, 24, 4); ctx.fillStyle = '#f80'; ctx.fillRect(sx + spr.width / 2 - 11, sy - 11, 22 * k, 2); } if (monHasStatus(mo, 'stun')) textOut('★ ★', sx + spr.width / 2, sy - 2, '#ff0', 'center', 8); } });
   }
-  if (G.pet) items.push({ y: G.pet.py + 14, f: () => { const sp = monSprite(G.pet.look); ctx.drawImage(sp, 0, 0, sp.width, sp.height, Math.round(G.pet.px - camx), Math.round(G.pet.py - camy + Math.sin(G.time / 160) * 1.2) + 0, sp.width * .5, sp.height * .5); } });
+  if (G.pet) items.push({ y: G.pet.py + 14, f: () => { const sp = monSprite(G.pet.look); ctx.drawImage(sp, 0, 0, sp.width, sp.height, q(G.pet.px - camx), q(G.pet.py - camy + Math.sin(G.time / 160) * 1.2), sp.width * .5, sp.height * .5); } });
   items.push({ y: actorPx(P)[1] + 16, f: () => drawPlayer(P, camx, camy) });
   items.sort((a, b) => a.y - b.y); for (const it of items) it.f();
   // fx
@@ -325,14 +326,15 @@ function iconImg(id) { if (!iconImgCache[id]) { const i = new Image(); i.src = i
 function drawPlayer(P, camx, camy) {
   const [px, py] = actorPx(P);
   const J = P.job; const wp = P.eq.weapon ? ITEMS[P.eq.weapon.id].wt : null;
-  const walkF = P.moving ? 1 + (((G.time / 110) | 0) % 2) * 2 : 0;
+  const walkF = P.moving ? (P.mt / P.moveDur < .5 ? 1 : 3) : 0;
   let hair = HAIRS[P.hair], head = null, col = null;
   const hd = P.eq.head; if (hd) head = { hat: 'hat', ribbon: 'ribbon', cap: 'cap', biretta: 'biretta', helm: 'helm' }[hd.id] || null;
   const ar = P.eq.armor; if (ar) col = ITEMS[ar.id].c;
   let lunge = 0; if (P.atkAnim > G.time) { lunge = Math.sin((1 - (P.atkAnim - G.time) / 160) * Math.PI) * 3; }
   const dirv = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir];
   const spr = charSprite({ job: J, hair, skin: SKINS[P.skin], dir: P.dir, frame: walkF, wp, head, col: P.job === 'novice' && col ? col : (['novice'].includes(J) ? null : null), shield: !!P.eq.shield });
-  const sx = Math.round(px - camx + dirv[0] * lunge), sy = Math.round(py - 8 - camy + dirv[1] * lunge);
+  const stepBob = P.moving ? -Math.abs(Math.sin(P.mt / P.moveDur * Math.PI)) * 1.2 : 0;
+  const sx = q(px - camx + dirv[0] * lunge), sy = q(py - 8 - camy + dirv[1] * lunge + stepBob);
   ctx.save();
   const hidden = P.buffs.hiding || P.buffs.cloak; if (hidden) ctx.globalAlpha = .4;
   if (P.buffs.peco) { const peco = monSprite('pecopeco'); ctx.drawImage(peco, sx - 2, sy + 10, 20, 16); }
